@@ -21,6 +21,17 @@ MAX_CONNECTIONS = 20
 ASK_DO = (tn.OPT_TTYPE, tn.OPT_NEWENV, tn.OPT_BINARY, tn.OPT_EOR)
 OFFER_WILL = (tn.OPT_BINARY, tn.OPT_EOR)
 
+# Device-class 5250 terminal types a printer session sends instead of a display type (RFC
+# 2877), e.g. IBM-3812-1 rather than IBM-3179-2. Recognizing one is protocol knowledge, the
+# same kind DEVNAME extraction below already is; whether that session gets to attach is a
+# system decision, made by whatever `make_printer_session` the caller supplies (see
+# system/printersession.py, CVE-2026-77153).
+PRINTER_TTYPE_PREFIXES = ("IBM-3812", "IBM-4214", "IBM-4224", "IBM-3816", "IBM-5553", "IBM-6252", "IBM-6400")
+
+
+def is_printer_terminal(ttype: str) -> bool:
+    return ttype.upper().startswith(PRINTER_TTYPE_PREFIXES)
+
 
 class Controller:
     """What a connection needs from the system layer."""
@@ -31,13 +42,16 @@ class Controller:
 
 
 ControllerFactory = Callable[[str], Controller]
+PrinterSessionFactory = Callable[[str, dict], tuple[bool, str]]
 
 
 class Connection:
     def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
-                 make_controller: ControllerFactory, serial: int) -> None:
+                 make_controller: ControllerFactory, serial: int,
+                 make_printer_session: PrinterSessionFactory | None = None) -> None:
         self.reader, self.writer = reader, writer
         self.make_controller = make_controller
+        self.make_printer_session = make_printer_session
         self.serial = serial
         self.peer = writer.get_extra_info("peername")
         self.parser = tn.Parser()
@@ -51,6 +65,7 @@ class Connection:
         self.screen: Screen | None = None
         self.started = False
         self.display = f"QPADEV{serial:04d}"
+        self.reject = False
 
     # -- output ------------------------------------------------------------
 
@@ -111,10 +126,23 @@ class Connection:
         devname = self.environ.get("DEVNAME", "").strip().upper()
         if devname:
             self.display = devname[:10]
+        if is_printer_terminal(self.terminal_type):
+            self._start_printer_session(devname)
+            return
         log.info("[%d] %s up: type=%s display=%s env=%s", self.serial, self.peer,
                  self.terminal_type, self.display, sorted(self.environ))
         self.controller = self.make_controller(self.display)
         self._send_screen(self.controller.first())
+
+    def _start_printer_session(self, devname: str) -> None:
+        if self.make_printer_session is None:
+            accepted, reason = True, "no printer-session policy configured, attached unconditionally"
+        else:
+            accepted, reason = self.make_printer_session(devname, dict(self.environ))
+        log.info("[%d] %s printer session %s: type=%s device=%s (%s)", self.serial, self.peer,
+                 "attached" if accepted else "rejected", self.terminal_type, devname or "(none)", reason)
+        if not accepted:
+            self.reject = True
 
     # -- input ---------------------------------------------------------------
 
@@ -176,6 +204,8 @@ class Connection:
                     else:
                         self._on_record(ev.data)
                 self._maybe_start()
+                if self.reject:
+                    return
                 if not self.started and self.terminal_type and grace_at is None and not grace_used:
                     grace_at = loop.time() + NEWENV_GRACE
                 await self.writer.drain()
@@ -196,7 +226,7 @@ class Connection:
 
 
 async def serve(host: str, port: int, make_controller: ControllerFactory = SignonController,
-                ssl_context=None) -> asyncio.Server:
+                ssl_context=None, make_printer_session: PrinterSessionFactory | None = None) -> asyncio.Server:
     counter = 0
     active = 0
 
@@ -208,7 +238,7 @@ async def serve(host: str, port: int, make_controller: ControllerFactory = Signo
         counter += 1
         active += 1
         try:
-            await Connection(reader, writer, make_controller, counter).run()
+            await Connection(reader, writer, make_controller, counter, make_printer_session).run()
         finally:
             active -= 1
 

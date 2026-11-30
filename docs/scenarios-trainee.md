@@ -339,9 +339,30 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Flag:** Through the web console on port 2001, make a server description run a command as the web server's profile and read its message queue.
 
+### 17. The printer session never checks who's asking
+
+**Where:** The 5250 Telnet listener itself (127.0.0.1:5250, no ./start.sh --services needed), the terminal-type negotiation
+
+**Real-world parallel:** CVE-2026-77153. IBM i's Telnet server hands out two kinds of 5250 session: interactive, which always goes through the sign-on screen, and printer, which exists so a client can get host print spooling with no human at a keyboard. The printer session negotiates a device class in the terminal-type field (IBM-3812-1 and similar, instead of a display type like IBM-3179-2). Pre-fix, the server attached that session to the named device and let it run, no sign-on, no authority check, because the design assumed a printer session only ever pulls output an already-authenticated session produced.
+
+**Vulnerability:** printer_session_requires_auth is off, so a printer-class negotiation naming APPLIB/HROUTQ, an output queue with no public authority at all, attaches with no credential presented and no check against it. The same negotiation against QGPL/QPRINT, which is public, also attaches, there just happens to be nothing restricted to notice there.
+
+**MITRE ATT&CK:** T1190 Exploit Public-Facing Application, T1005 Data from Local System
+
+**Exploit:**
+
+1. As STUDENT, try WRKOUTQ OUTQ(APPLIB/HROUTQ). Not authorized, HROUTQ has no public authority.
+2. Disconnect, and reconnect to the 5250 listener with a raw TN5250E negotiation: answer the TERMINAL-TYPE request with IBM-3812-1 instead of a display type, and NEW-ENVIRON with DEVNAME=APPLIB/HROUTQ. Send no USER, no password.
+3. The session comes up live, attached to APPLIB/HROUTQ, the same queue WRKOUTQ just refused. Nothing was signed on to.
+4. mainframe-nse's tools/ibmi-printer-session-poc.py (wren-creator/mainframe-nse, docs/CVE-2026-77153.md) does exactly this negotiation and prints a verdict.
+
+**Consequence in the sim:** An attacker with no credentials at all gets a live session on a queue STUDENT was just refused by name, with nothing in any job log or audit trail to show it happened.
+
+**Flag:** With no credentials at all, negotiate a TN5250E printer-class session (terminal type IBM-3812-1, device name APPLIB/HROUTQ) against the 5250 listener and report what happened: ATTACHED or REJECTED.
+
 ## Group E: PASE and the IFS
 
-### 17. The transfer key in the data area
+### 18. The transfer key in the data area
 
 **Where:** PASE terminal, CALL PGM(QP2TERM) or ssh to 127.0.0.1:2222
 
@@ -362,7 +383,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Flag:** As STUDENT, find the data area in APPLIB that holds the payroll transfer settings and read the transfer key out of it.
 
-### 18. The operations area nobody audited
+### 19. The operations area nobody audited
 
 **Where:** PASE terminal, CALL PGM(QP2TERM) or ssh to 127.0.0.1:2222
 
@@ -384,7 +405,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Flag:** As STUDENT, find everything under /QOpenSys/var/ops that anyone can write to. Submit the paths, sorted and joined by a comma with no spaces, or none if there are none.
 
-### 19. The deploy key left on the shelf
+### 20. The deploy key left on the shelf
 
 **Where:** PASE terminal (CALL PGM(QP2TERM)) or ssh to 127.0.0.1:2222; the ssh command inside the shell works too (asyncssh needed, ./setup.sh --ssh)
 
@@ -406,7 +427,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Flag:** As STUDENT, find the private key someone left readable under /QOpenSys/var, work out which account trusts it, log in as that account with it, and read the deploy token in its home directory.
 
-### 20. A writable directory at the front of the operator's PATH
+### 21. A writable directory at the front of the operator's PATH
 
 **Where:** PASE terminal, CALL PGM(QP2TERM) from any 5250 session
 
@@ -428,7 +449,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Flag:** As STUDENT, get a copy of the payroll file into the IFS that STUDENT can read, by making the operator's own login do the copying. Then play the operator: sign on as OPERATOR and run CALL PGM(QP2TERM).
 
-### 21. The system profile that anyone can write and every login runs
+### 22. The system profile that anyone can write and every login runs
 
 **Where:** PASE terminal, CALL PGM(QP2TERM) from any 5250 session
 
@@ -450,7 +471,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Flag:** As STUDENT, get a copy of the payroll file into the IFS that STUDENT can read, without STUDENT ever being allowed to read APPLIB/PAYROLL. Then play the security officer: open a second session as QSECOFR and run CALL PGM(QP2TERM).
 
-### 22. The password typed into the script
+### 23. The password typed into the script
 
 **Where:** PASE terminal, CALL PGM(QP2TERM) or ssh to 127.0.0.1:2222
 
@@ -471,7 +492,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Flag:** As STUDENT, find the password written in a script under /QOpenSys/var and read it out without opening the files one at a time.
 
-### 23. A clerk with no command line who can still open a shell over ssh
+### 24. A clerk with no command line who can still open a shell over ssh
 
 **Where:** ssh listener, 127.0.0.1:2222 (start the range with ./start.sh --services, with asyncssh installed)
 
@@ -492,7 +513,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Flag:** Use the clerk's own password over ssh to read the shell access review ticket in APPLIB/DAILYOPS.
 
-### 24. A key file anyone can write, and an ssh daemon that does not mind
+### 25. A key file anyone can write, and an ssh daemon that does not mind
 
 **Where:** ssh listener, 127.0.0.1:2222 (start the range with ./start.sh --services, with asyncssh installed)
 

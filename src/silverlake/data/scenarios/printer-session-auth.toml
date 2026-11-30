@@ -1,0 +1,30 @@
+id = "printer-session-auth"
+title = "The printer session never checks who's asking"
+group = "D"
+summary = "A TN5250E printer-class session attaches to a real output queue with no sign-on and no authority check at all."
+
+[[change]]
+target = "system"
+field = "printer_session_requires_auth"
+vulnerable = false
+secure = true
+
+[flag]
+kind = "fact"
+fact = "printer_session_outcome"
+task = "With no credentials at all, negotiate a TN5250E printer-class session (terminal type IBM-3812-1, device name APPLIB/HROUTQ) against the 5250 listener and report what happened: ATTACHED or REJECTED."
+
+[doc]
+where = "The 5250 Telnet listener itself (127.0.0.1:5250, no ./start.sh --services needed), the terminal-type negotiation"
+parallel = "CVE-2026-77153. IBM i's Telnet server hands out two kinds of 5250 session: interactive, which always goes through the sign-on screen, and printer, which exists so a client can get host print spooling with no human at a keyboard. The printer session negotiates a device class in the terminal-type field (IBM-3812-1 and similar, instead of a display type like IBM-3179-2). Pre-fix, the server attached that session to the named device and let it run, no sign-on, no authority check, because the design assumed a printer session only ever pulls output an already-authenticated session produced."
+vulnerability = "printer_session_requires_auth is off, so a printer-class negotiation naming APPLIB/HROUTQ, an output queue with no public authority at all, attaches with no credential presented and no check against it. The same negotiation against QGPL/QPRINT, which is public, also attaches, there just happens to be nothing restricted to notice there."
+mitre = ["T1190 Exploit Public-Facing Application", "T1005 Data from Local System"]
+steps = [
+  "As STUDENT, try WRKOUTQ OUTQ(APPLIB/HROUTQ). Not authorized, HROUTQ has no public authority.",
+  "Disconnect, and reconnect to the 5250 listener with a raw TN5250E negotiation: answer the TERMINAL-TYPE request with IBM-3812-1 instead of a display type, and NEW-ENVIRON with DEVNAME=APPLIB/HROUTQ. Send no USER, no password.",
+  "The session comes up live, attached to APPLIB/HROUTQ, the same queue WRKOUTQ just refused. Nothing was signed on to.",
+  "mainframe-nse's tools/ibmi-printer-session-poc.py (wren-creator/mainframe-nse, docs/CVE-2026-77153.md) does exactly this negotiation and prints a verdict.",
+]
+consequence = "An attacker with no credentials at all gets a live session on a queue STUDENT was just refused by name, with nothing in any job log or audit trail to show it happened."
+fix = "Turn printer_session_requires_auth on (./scenario.sh set printer-session-auth secure). The same negotiation then needs the NEW-ENVIRON auto-sign-on variables (USER, IBMSUBSPW) naming a profile with authority to the queue, checked the same way an interactive sign-on and WRKOUTQ already are. On a real system this is the PTF (SJ11502/7.6, SJ11523/7.5, SJ11524/7.4, SJ11522/7.3), confirmed from the inside with mainframe-nse's tools/ibmi-ptf-check.py."
+reference = "IBM security bulletin for CVE-2026-77153 (Host-Based Printer Subsystem Authentication); RFC 2877 (TN5250E) and RFC 1572 (NEW-ENVIRON); wren-creator/mainframe-nse, docs/CVE-2026-77153.md."

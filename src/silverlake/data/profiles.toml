@@ -516,6 +516,18 @@ autchk = "*OWNER"
 
 [[object]]
 library = "APPLIB"
+name = "HROUTQ"
+type = "*OUTQ"
+owner = "SECADMIN"
+public = "*EXCLUDE"
+text = "HR correspondence. No public authority at all, used by lesson printer-session-auth."
+[object.data]
+dspdta = "*OWNER"
+oprctl = "*YES"
+autchk = "*OWNER"
+
+[[object]]
+library = "APPLIB"
 name = "REGRPT"
 type = "*FILE"
 owner = "QSECOFR"

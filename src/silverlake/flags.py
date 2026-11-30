@@ -172,8 +172,14 @@ def _world_writable_ops(store) -> str:
     return ",".join(found) or "none"
 
 
+def _printer_session_outcome(store) -> str:
+    """What a printer-class 5250 session negotiated with no credential at all should get:
+    ATTACHED pre-fix, REJECTED once printer_session_requires_auth is on (CVE-2026-77153)."""
+    return "REJECTED" if store.system.printer_session_requires_auth else "ATTACHED"
+
+
 FACTS = {"release_and_pwdlevel": _release_and_pwdlevel, "cleartext_signon_services": _cleartext_signon_services,
-         "world_writable_ops": _world_writable_ops}
+         "world_writable_ops": _world_writable_ops, "printer_session_outcome": _printer_session_outcome}
 
 CHECKS = {"new_privileged_profile": _new_privileged_profile, "salary_raised": _salary_raised,
           "student_reads_payroll": _student_reads_payroll, "readable_copy": _readable_copy,

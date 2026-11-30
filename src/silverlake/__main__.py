@@ -10,15 +10,18 @@ from .config import ConfigError, listen_address
 from .net import services
 from .net.server import serve
 from .screens.signon import SignonController
-from .system import profiles, state
+from .system import printersession, profiles, state
 
 
 async def run(host: str, port: int) -> None:
     store, db = state.open_store(os.environ.get("SILVERLAKE_PROFILES"),
                                  os.environ.get("SILVERLAKE_STATE_DIR", "state"))
-    server = await serve(host, port, lambda display: SignonController(display, store))
+    printer_session = lambda devname, environ: printersession.attach(store, devname, environ)
+    server = await serve(host, port, lambda display: SignonController(display, store),
+                         make_printer_session=printer_session)
     # Before the line start.sh waits for, so a service that cannot bind fails the start instead of following it.
-    extra = (await services.start(host, lambda: store, make_controller=lambda display: SignonController(display, store))
+    extra = (await services.start(host, lambda: store, make_controller=lambda display: SignonController(display, store),
+                                  make_printer_session=printer_session)
              if services.wanted() else [])
     logging.getLogger("silverlake").info("silverlake %s listening on %s:%d", __version__, host, port)
     try:

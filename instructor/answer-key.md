@@ -36,6 +36,7 @@ The full per lesson key is `docs/scenarios.md`, which is generated from the scen
 | empdir-override | adopted open honours the caller's override | owner who holds nothing on PAYROLL |
 | payrun-qtemp | calls a program with no library | call it with its library |
 | hostsvr-recon | the sign-on server reports QPWDLVL (0, case does not matter) before sign-on (needs `--services`) | QPWDLVL 2 or 3, limit who reaches the host servers |
+| printer-session-auth | a TN5250E printer-class negotiation (terminal type `IBM-3812-1`, `DEVNAME=APPLIB/HROUTQ`) attaches with no credential at all, on the base 5250 listener, no `--services` needed; `WRKOUTQ OUTQ(APPLIB/HROUTQ)` as STUDENT refuses the same queue by name | `printer_session_requires_auth` on: the negotiation then needs the NEW-ENVIRON auto-sign-on variables (USER/IBMSUBSPW) and queue authority, same as WRKOUTQ already checks (real-system fix is the PTF, CVE-2026-77153) |
 | ftp-limited-bypass | limited capability is a 5250 rule, FTP ignores it (needs `--services`) | register a request exit program, require TLS |
 | ftp-console-cleartext | FTP on 2121 and the console on 2001 take a password in clear text beside their TLS ports (needs `--services`); the answer is `ftp,httpadmin` | require TLS (FTP 534 before `AUTH TLS`, console 403 on 2001), then close the clear ports |
 | httpadmin-ssi-injection | the web console evaluates exec directives in a description, as QTMHHTTP (needs `--services`) | install the console fix, which escapes the field |

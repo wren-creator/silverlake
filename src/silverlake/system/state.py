@@ -30,7 +30,8 @@ def to_dict(store: ProfileStore) -> dict:
                    "qpwdexpwrn": sysd.qpwdexpwrn, "qpwdminlen": sysd.qpwdminlen, "qpwdmaxlen": sysd.qpwdmaxlen,
                    "qpwdrqddgt": sysd.qpwdrqddgt, "qpwdlmtajc": sysd.qpwdlmtajc, "qpwdlmtrep": sysd.qpwdlmtrep,
                    "qpwdrqddif": sysd.qpwdrqddif, "require_tls": sysd.require_tls, "console_cert": sysd.console_cert,
-                   "ftp_autostart": sysd.ftp_autostart},
+                   "ftp_autostart": sysd.ftp_autostart,
+                   "printer_session_requires_auth": sysd.printer_session_requires_auth},
         "scenarios": dict(store.scenarios),
         "ifs": ifs.to_rows(store.ifs),
         "profiles": [{

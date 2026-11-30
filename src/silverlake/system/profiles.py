@@ -75,6 +75,7 @@ class System:
     console_cert: str = "weak"   # weak: the console's TLS port serves the long-lived, wrongly named certificate (lesson console-cert-audit); strong: the range's normal one
     require_tls: str = "no"   # yes: FTP and the console take no sign-on until the connection is TLS (on a real system an exit program or the server's own setting does this)
     ftp_autostart: str = "*YES"   # CHGFTPA AUTOSTART: recorded, not enforced (there is no STRTCP to obey it)
+    printer_session_requires_auth: bool = False   # CVE-2026-77153: off is pre-fix, a TN5250E printer-class session attaches to its output queue with no auto-sign-on credential and no authority check at all (lesson printer-session-auth, system/printersession.py)
 
 
 class ProfileStore:

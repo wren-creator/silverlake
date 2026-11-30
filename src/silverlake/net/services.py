@@ -48,7 +48,7 @@ def ports(env: dict[str, str] | None = None) -> dict[str, int]:
 
 
 async def start(host: str, store_of: Callable[[], ProfileStore], env: dict[str, str] | None = None,
-                make_controller: Callable | None = None) -> list[asyncio.Server]:
+                make_controller: Callable | None = None, make_printer_session: Callable | None = None) -> list[asyncio.Server]:
     """Start every service on `host`, which must be loopback, or a private LAN address with SILVERLAKE_ALLOW_LAN. Returns the servers so the caller can keep them
     open; a service that cannot bind stops the rest and raises, so a half started range is never left up."""
     check_bind(host)
@@ -71,7 +71,8 @@ async def start(host: str, store_of: Callable[[], ProfileStore], env: dict[str, 
                                              ssl_context=certs.console_context(store_of) or tls))
             servers.append(await ftpd.serve(host, chosen["ftp_tls"], store_of, ssl_context=tls, implicit=True))
             if make_controller is not None:
-                servers.append(await telnet.serve(host, chosen["tls5250"], make_controller, ssl_context=tls))
+                servers.append(await telnet.serve(host, chosen["tls5250"], make_controller, ssl_context=tls,
+                                                  make_printer_session=make_printer_session))
             log.info("TLS: 5250 on %d, console on %d, FTP on %d, sign-on on %d", chosen["tls5250"],
                      chosen["httpadmin_tls"], chosen["ftp_tls"], chosen["signon_tls"])
         if sshd.available():
