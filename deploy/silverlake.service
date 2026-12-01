@@ -19,9 +19,14 @@
 # trust (see README's "Safety" section).
 #
 # SILVERLAKE_SERVICES=1 is the equivalent of --services: also starts
-# HTTP Admin (2001), FTP (2121), and the host servers (4449, 8476),
-# loopback only regardless of SILVERLAKE_HOST, plus TLS ports if
-# ./setup.sh already made a certificate.
+# HTTP Admin (2001), FTP (2121 by default), and the host servers (4449,
+# 8476), bound to the same address as SILVERLAKE_HOST, plus TLS ports
+# if ./setup.sh already made a certificate.
+#
+# SILVERLAKE_FTP_PORT moves FTP off its default 2121 -- on the
+# lab-server it collides with the defcon30 container's own published
+# port range (2121-2141). Drop this override if that's not true on
+# your box.
 
 [Unit]
 Description=Silverlake
@@ -35,6 +40,7 @@ Environment=SILVERLAKE_HOST=192.168.68.125
 Environment=SILVERLAKE_PORT=5250
 Environment=SILVERLAKE_ALLOW_LAN=1
 Environment=SILVERLAKE_SERVICES=1
+Environment=SILVERLAKE_FTP_PORT=2150
 ExecStart=/home/lab-admin/git/silverlake/.venv/bin/python -m silverlake
 Restart=on-failure
 RestartSec=5
