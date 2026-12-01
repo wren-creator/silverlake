@@ -1,0 +1,43 @@
+# systemd unit for running Silverlake on boot.
+#
+# Install:
+#   sudo cp deploy/silverlake.service /etc/systemd/system/silverlake.service
+#   # edit User=, WorkingDirectory=/ExecStart= paths, and SILVERLAKE_HOST
+#   # below to match your box if your checkout isn't at ~/git/silverlake
+#   # or this isn't the right LAN address
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now silverlake.service
+#
+# Runs the silverlake module directly rather than through start.sh --
+# systemd already handles backgrounding and restart-on-crash, so
+# start.sh's own PID-file bookkeeping would just be redundant here.
+#
+# SILVERLAKE_HOST/SILVERLAKE_ALLOW_LAN below are the equivalent of
+# `./start.sh --lan 192.168.68.125`: binds that one private LAN address
+# instead of loopback, for a lab server reached over the network. This
+# range is deliberately vulnerable -- only do this on a network you
+# trust (see README's "Safety" section).
+#
+# SILVERLAKE_SERVICES=1 is the equivalent of --services: also starts
+# HTTP Admin (2001), FTP (2121), and the host servers (4449, 8476),
+# loopback only regardless of SILVERLAKE_HOST, plus TLS ports if
+# ./setup.sh already made a certificate.
+
+[Unit]
+Description=Silverlake
+After=network.target
+
+[Service]
+Type=simple
+User=lab-admin
+WorkingDirectory=/home/lab-admin/git/silverlake
+Environment=SILVERLAKE_HOST=192.168.68.125
+Environment=SILVERLAKE_PORT=5250
+Environment=SILVERLAKE_ALLOW_LAN=1
+Environment=SILVERLAKE_SERVICES=1
+ExecStart=/home/lab-admin/git/silverlake/.venv/bin/python -m silverlake
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
