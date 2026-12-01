@@ -35,6 +35,7 @@ For a lab server that students reach over the network there is one opt in: `./st
 ./setup.sh      # make a venv and install (needs Python 3.12+; PYTHON=/path/to/python ./setup.sh if python3 is older)
 ./start.sh      # listen on 127.0.0.1:5250
 ./start.sh --port 5251   # or another port, if 5250 is taken
+./start.sh --auto-port   # or just move to the next free port automatically
 ./status.sh     # is it up, is it loopback only
 ./stop.sh
 ./reset.sh      # back to the golden seed state
@@ -55,7 +56,7 @@ PASE is simulated: `CALL PGM(QP2TERM)` (or ssh on 2222 with `./setup.sh --ssh`) 
 
 Teaching it? [instructor/](instructor/) has the agenda, answer key, rubric, setup runbook and session slides. There's also [Silverlake 101](silverlake-101.epub), a free five session EPUB covering the Group A, B and C lessons end to end (`book/`, `python3 book/build.py` to rebuild it from the chapters).
 
-Connect with any 5250 client, for example `tn5250 127.0.0.1:5250`. `start.sh` refuses a port that is already in use and tells you the next one to try, and it only says "up" once the server reports it is listening, so a crash during startup shows up as a failure with the log tail instead of a false "up". It always binds to 127.0.0.1. `SILVERLAKE_PORT` does the same as `--port`.
+Connect with any 5250 client, for example `tn5250 127.0.0.1:5250`. `start.sh` refuses a port that is already in use and tells you the next one to try, unless you pass `--auto-port` (`SILVERLAKE_AUTO_PORT=1` does the same), which moves itself, and any `--services` port that's taken, to the next free one instead of stopping. It only says "up" once the server reports it is listening, so a crash during startup shows up as a failure with the log tail instead of a false "up". It always binds to 127.0.0.1. `SILVERLAKE_PORT` does the same as `--port`.
 
 ## Feedback
 

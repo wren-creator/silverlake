@@ -6,17 +6,20 @@ cd "$(dirname "$0")"
 source ./lib.sh
 
 usage() {
-  echo "usage: ./start.sh [-p PORT | --port PORT] [--services] [--real-ports] [--lan ADDRESS]"
+  echo "usage: ./start.sh [-p PORT | --port PORT] [--services] [--real-ports] [--lan ADDRESS] [--auto-port]"
   echo "  Listens on 127.0.0.1, default port 5250. SILVERLAKE_PORT does the same."
   echo "  --services also starts the network services (HTTP Admin 2001, FTP 2121, host servers 4449 and 8476, and TLS ports when ./setup.sh made a certificate), loopback only."
   echo "  --lan ADDRESS listens on one private IPv4 address of this machine (10.x, 172.16-31.x, 192.168.x) instead of loopback, for a lab server reached over the LAN. Never 0.0.0.0, never a public address. The range is vulnerable on purpose: only do this on a network you trust. SILVERLAKE_HOST with SILVERLAKE_ALLOW_LAN=1 does the same."
   echo "  SILVERLAKE_SERVICES=1 does the same, and ./scenario.sh keeps it across its restart."
   echo "  --real-ports uses the real IBM i numbers where they differ (23, 992, 21, 990, 449, 22). Those are below 1024, so the account must be allowed to bind them (root, or a Linux sysctl, see docs/services.md). SILVERLAKE_REAL_PORTS=1 does the same. A SILVERLAKE_*_PORT you set yourself wins."
+  echo "  --auto-port if the main port or a --services port is already taken, move to the next free one instead of stopping. SILVERLAKE_AUTO_PORT=1 does the same."
 }
 
 SERVICES_MARK="$STATE_DIR/services.on"
 SERVICES="${SILVERLAKE_SERVICES:-}"
 REAL_PORTS="${SILVERLAKE_REAL_PORTS:-}"
+AUTO_PORT="${SILVERLAKE_AUTO_PORT:-}"
+case "$AUTO_PORT" in ''|0|off|no) AUTO_PORT="" ;; *) AUTO_PORT=1 ;; esac
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -26,6 +29,7 @@ while [ $# -gt 0 ]; do
     --port=*) PORT="${1#--port=}"; shift ;;
     --services) SERVICES=1; shift ;;
     --real-ports) REAL_PORTS=1; shift ;;
+    --auto-port) AUTO_PORT=1; shift ;;
     --lan)
       [ $# -ge 2 ] || { bad "--lan needs an address"; usage >&2; exit 2; }
       HOST="$2"; LAN_OK=1; shift 2 ;;
@@ -68,23 +72,41 @@ if pid="$(running_pid)"; then
 fi
 
 mkdir -p "$STATE_DIR"
-if .venv/bin/python -c "import socket; socket.create_connection(('$HOST', $PORT), 0.5).close()" 2>/dev/null; then
-  bad "port $PORT is already in use. Pick another: ./start.sh --port $((PORT + 1))"
-  exit 1
+picked=""
+if port_in_use "$HOST" "$PORT"; then
+  if [ -n "$AUTO_PORT" ]; then
+    new=$(next_free_port "$HOST" "$((PORT + 1))") || { bad "no free port found above $PORT"; exit 1; }
+    warn "port $PORT is already in use, using $new instead"
+    PORT="$new"; export SILVERLAKE_PORT="$PORT"
+  else
+    bad "port $PORT is already in use. Pick another: ./start.sh --port $((PORT + 1)), or run with --auto-port"
+    exit 1
+  fi
 fi
+picked="$PORT"
 if [ -n "$SERVICES" ]; then
   TLS_DIR="${SILVERLAKE_TLS_DIR:-.tls}"
   TLS_ON=""; [ -f "$TLS_DIR/cert.pem" ] && [ -f "$TLS_DIR/key.pem" ] && TLS_ON=1
-  tls_specs=()
+  specs=()
   if [ -n "$TLS_ON" ]; then
-    tls_specs=("5250 TLS:${SILVERLAKE_TLS_PORT:-5992}:SILVERLAKE_TLS_PORT" "HTTP Admin TLS:${SILVERLAKE_HTTPADMIN_TLS_PORT:-2010}:SILVERLAKE_HTTPADMIN_TLS_PORT" "FTP TLS:${SILVERLAKE_FTP_TLS_PORT:-2990}:SILVERLAKE_FTP_TLS_PORT" "Sign-on TLS:${SILVERLAKE_SIGNON_TLS_PORT:-9476}:SILVERLAKE_SIGNON_TLS_PORT")
+    specs+=("5250 TLS:SILVERLAKE_TLS_PORT:5992" "HTTP Admin TLS:SILVERLAKE_HTTPADMIN_TLS_PORT:2010" "FTP TLS:SILVERLAKE_FTP_TLS_PORT:2990" "Sign-on TLS:SILVERLAKE_SIGNON_TLS_PORT:9476")
   fi
-  for spec in ${tls_specs[@]+"${tls_specs[@]}"} "HTTP Admin:${SILVERLAKE_HTTPADMIN_PORT:-2001}:SILVERLAKE_HTTPADMIN_PORT" "FTP:${SILVERLAKE_FTP_PORT:-2121}:SILVERLAKE_FTP_PORT" "Host server mapper:${SILVERLAKE_MAPPER_PORT:-4449}:SILVERLAKE_MAPPER_PORT" "Sign-on server:${SILVERLAKE_SIGNON_PORT:-8476}:SILVERLAKE_SIGNON_PORT" "ssh:${SILVERLAKE_SSH_PORT:-2222}:SILVERLAKE_SSH_PORT"; do
-    IFS=: read -r svc svc_port svc_var <<<"$spec"
-    if .venv/bin/python -c "import socket; socket.create_connection(('$HOST', $svc_port), 0.5).close()" 2>/dev/null; then
-      bad "port $svc_port ($svc) is already in use. Set $svc_var to another"
-      exit 1
-    fi
+  specs+=("HTTP Admin:SILVERLAKE_HTTPADMIN_PORT:2001" "FTP:SILVERLAKE_FTP_PORT:2121" "Host server mapper:SILVERLAKE_MAPPER_PORT:4449" "Sign-on server:SILVERLAKE_SIGNON_PORT:8476" "ssh:SILVERLAKE_SSH_PORT:2222")
+  for spec in "${specs[@]}"; do
+    IFS=: read -r svc svc_var svc_default <<<"$spec"
+    svc_port="${!svc_var:-$svc_default}"
+    while port_in_use "$HOST" "$svc_port" || [[ " $picked " == *" $svc_port "* ]]; do
+      if [ -n "$AUTO_PORT" ]; then
+        new=$(next_free_port "$HOST" "$((svc_port + 1))" "$picked") || { bad "no free port found above $svc_port for $svc"; exit 1; }
+        warn "port $svc_port ($svc) is already in use, using $new instead"
+        svc_port="$new"
+      else
+        bad "port $svc_port ($svc) is already in use. Set $svc_var to another, or run with --auto-port"
+        exit 1
+      fi
+    done
+    export "$svc_var=$svc_port"
+    picked="$picked $svc_port"
   done
 fi
 info "starting on $HOST:$PORT"

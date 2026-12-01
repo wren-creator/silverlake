@@ -49,3 +49,19 @@ running_pid() {
   local pid; pid="$(cat "$PID_FILE")"
   kill -0 "$pid" 2>/dev/null && printf '%s' "$pid"
 }
+
+# True if something is already listening on host $1, port $2.
+port_in_use() {
+  .venv/bin/python -c "import socket; socket.create_connection(('$1', $2), 0.5).close()" 2>/dev/null
+}
+
+# Prints the first free port at or above $2 on host $1, skipping the
+# space-separated list $3 (ports already picked for this run).
+next_free_port() {
+  local host="$1" p="$2" taken=" ${3:-} "
+  while port_in_use "$host" "$p" || [[ "$taken" == *" $p "* ]]; do
+    p=$((p + 1))
+    [ "$p" -gt 65535 ] && return 1
+  done
+  echo "$p"
+}
