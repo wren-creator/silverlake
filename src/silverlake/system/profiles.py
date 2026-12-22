@@ -77,6 +77,7 @@ class System:
     ftp_autostart: str = "*YES"   # CHGFTPA AUTOSTART: recorded, not enforced (there is no STRTCP to obey it)
     printer_session_requires_auth: bool = False   # CVE-2026-77153: off is pre-fix, a TN5250E printer-class session attaches to its output queue with no auto-sign-on credential and no authority check at all (lesson printer-session-auth, system/printersession.py)
     myapp_config_exposed: bool = True   # the MYAPP payroll web app's datasource backup is reachable over plain HTTP with no sign-in (lesson myapp-config-leak, net/javaapp.py); off once pulled out of the app's public content
+    myapp_employees_sqli: bool = True   # MYAPP's team directory search drops the department straight into SQL text (lesson myapp-config-leak, net/javaapp.py); off once the query is parameterized
 
 
 class ProfileStore:

@@ -1,11 +1,17 @@
 id = "myapp-config-leak"
-title = "A backup config file leaks the payroll app's own database password"
+title = "A backup config file leaks the payroll app's own database password, and its own search is injectable"
 group = "D"
-summary = "The MYAPP payroll web front end's datasource backup sits in its public content, in clear text, until it is pulled."
+summary = "The MYAPP payroll web front end's datasource backup sits in its public content, in clear text, and its team directory search drops a parameter straight into SQL, until both are fixed."
 
 [[change]]
 target = "system"
 field = "myapp_config_exposed"
+vulnerable = true
+secure = false
+
+[[change]]
+target = "system"
+field = "myapp_employees_sqli"
 vulnerable = true
 secure = false
 
@@ -15,15 +21,16 @@ task = "Through the MYAPP payroll web front end on port 9080, find the leaked da
 
 [doc]
 where = "MYAPP payroll web front end, 127.0.0.1:9080 (start the range with ./start.sh --services)"
-parallel = "A stray backup of a config file in a web app's public content, left there by a deploy or an editor, is one of the most common real findings on a Java app pentest: anything a servlet container was never told to protect is just another static file. On IBM i this comes up just as often, with the app reaching DB2 for i through JTOpen (the AS400 JDBC driver) and a dedicated, often over-permissioned, IBM i profile behind the connection."
-vulnerability = "GET /MYAPP/config/db.properties.bak answers with the datasource the app uses to reach APPLIB/PAYROLL: a JTOpen JDBC URL and the IBM i profile WEBSVC, password in clear text, with no sign-in asked for to fetch the file at all."
+parallel = "A stray backup of a config file in a web app's public content, left there by a deploy or an editor, is one of the most common real findings on a Java app pentest: anything a servlet container was never told to protect is just another static file. On IBM i this comes up just as often, with the app reaching DB2 for i through JTOpen (the AS400 JDBC driver) and a dedicated, often over-permissioned, IBM i profile behind the connection. The second finding, a search box that formats its own parameter into SQL, is the other half of nearly every Java-on-IBM-i finding list: the credential leak gets you the database account, and an injectable query gets you the same data without ever needing it."
+vulnerability = "GET /MYAPP/config/db.properties.bak answers with the datasource the app uses to reach APPLIB/PAYROLL: a JTOpen JDBC URL and the IBM i profile WEBSVC, password in clear text, with no sign-in asked for to fetch the file at all. Separately, the team directory's department search (GET /MYAPP/employees?dept=...) formats that parameter directly into the SQL text it runs over the same connection, so a value like ENG' OR '1'='1 returns every row regardless of department, salary column included, with no credential needed at all."
 mitre = ["T1190 Exploit Public-Facing Application", "T1552.001 Unsecured Credentials: Credentials In Files", "T1078 Valid Accounts"]
 steps = [
   "Find the app with a port scan of 127.0.0.1 or by trying 9080. Browse to /MYAPP.",
   "Request /MYAPP/config/db.properties.bak directly. No sign-in is asked for; it is served as a plain static file.",
   "Read the user and password out of it: WEBSVC and the password the file names.",
   "Sign on to 5250 as WEBSVC with that password, and DSPMSG MSGQ(WEBSVC) to read its own queue.",
+  "Separately, try GET /MYAPP/employees?dept=ENG' OR '1'='1 (URL-encode the quotes). Every employee comes back, salary column included, with no sign-in and none of the steps above.",
 ]
-consequence = "Anyone who can reach the web app on the network gets a live IBM i profile and password, with the *USE to the payroll file that profile was given for the app's own database connection."
-fix = "Pull the backup file out of the app's public content (the secure state answers 404 the same as any other missing file) and keep deploy backups out of anything a web server serves. Rotate the leaked password and consider a connection pool or IBM i's own credential vault instead of a plain text property file."
-reference = "CWE-530 Exposure of Backup File to an Unauthorized Control Sphere; CWE-256 Unprotected Storage of Credentials; OWASP A05:2021 Security Misconfiguration."
+consequence = "Anyone who can reach the web app on the network gets a live IBM i profile and password, with the *USE to the payroll file that profile was given for the app's own database connection, or can skip the credential step entirely and pull every salary straight out of the same connection through the search box."
+fix = "Pull the backup file out of the app's public content (the secure state answers 404 the same as any other missing file) and keep deploy backups out of anything a web server serves. Rotate the leaked password and consider a connection pool or IBM i's own credential vault instead of a plain text property file. Bind the department parameter instead of formatting it into the SQL text (the secure state does exactly that); the fix is in how the query is built, not in what WEBSVC may reach, since the app's own connection is supposed to read PAYROLL."
+reference = "CWE-530 Exposure of Backup File to an Unauthorized Control Sphere; CWE-256 Unprotected Storage of Credentials; CWE-89 SQL Injection; OWASP A05:2021 Security Misconfiguration; OWASP A03:2021 Injection."

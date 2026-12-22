@@ -126,16 +126,7 @@ def run(store: ProfileStore, actor: Profile, session, statement: str) -> Result:
             return _fail("SQL0551", f"Not authorized to object {obj.name} in {obj.library} type *FILE.")
     try:
         conn = sqlite3.connect(":memory:")
-        layouts = {}
-        for obj in objs.values():
-            pf = layouts[obj.name] = dbfiles.layout(obj)
-            cols = ", ".join(f'"{f.name}" ' + ("TEXT" if f.dtype == "A" else "INTEGER" if f.dec == 0 else "REAL")
-                             for f in pf.fields)
-            conn.execute(f'CREATE TABLE "{obj.name}" ({cols})')
-            marks = ", ".join("?" for _ in pf.fields)
-            conn.executemany(f'INSERT INTO "{obj.name}" VALUES ({marks})',
-                             [tuple(r.get(f.name, "" if f.dtype == "A" else 0) for f in pf.fields)
-                              for r in obj.data.get("records", [])])
+        layouts = {obj.name: dbfiles.seed_table(conn, obj) for obj in objs.values()}
         conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 1_000_000)        # a value, a blob or a string, never a gigabyte
         ticks = [0]
 

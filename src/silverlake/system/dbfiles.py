@@ -59,6 +59,20 @@ def layout(obj: SecuredObject):
     return parse_pf(obj.name, obj.data["dds"])
 
 
+def seed_table(conn, obj: SecuredObject):
+    """A SQLite table named after `obj`, created and filled from its records. Returns the layout, so a
+    caller that writes back (sql.py) can zip rows to field names without re-parsing the DDS."""
+    pf = layout(obj)
+    cols = ", ".join(f'"{f.name}" ' + ("TEXT" if f.dtype == "A" else "INTEGER" if f.dec == 0 else "REAL")
+                     for f in pf.fields)
+    conn.execute(f'CREATE TABLE "{obj.name}" ({cols})')
+    marks = ", ".join("?" for _ in pf.fields)
+    conn.executemany(f'INSERT INTO "{obj.name}" VALUES ({marks})',
+                     [tuple(r.get(f.name, "" if f.dtype == "A" else 0) for f in pf.fields)
+                      for r in obj.data.get("records", [])])
+    return pf
+
+
 def _blank(f) -> object:
     return " " * f.length if f.dtype == "A" else 0
 

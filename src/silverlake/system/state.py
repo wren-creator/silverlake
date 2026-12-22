@@ -32,7 +32,8 @@ def to_dict(store: ProfileStore) -> dict:
                    "qpwdrqddif": sysd.qpwdrqddif, "require_tls": sysd.require_tls, "console_cert": sysd.console_cert,
                    "ftp_autostart": sysd.ftp_autostart,
                    "printer_session_requires_auth": sysd.printer_session_requires_auth,
-                   "myapp_config_exposed": sysd.myapp_config_exposed},
+                   "myapp_config_exposed": sysd.myapp_config_exposed,
+                   "myapp_employees_sqli": sysd.myapp_employees_sqli},
         "scenarios": dict(store.scenarios),
         "ifs": ifs.to_rows(store.ifs),
         "profiles": [{

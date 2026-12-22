@@ -403,13 +403,13 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Reference:** CWE-94 code injection; IBM i HTTP Server for i PTF levels; CISA CPG on reducing exposure of administrative interfaces.
 
-### 17. A backup config file leaks the payroll app's own database password
+### 17. A backup config file leaks the payroll app's own database password, and its own search is injectable
 
 **Where:** MYAPP payroll web front end, 127.0.0.1:9080 (start the range with ./start.sh --services)
 
-**Real-world parallel:** A stray backup of a config file in a web app's public content, left there by a deploy or an editor, is one of the most common real findings on a Java app pentest: anything a servlet container was never told to protect is just another static file. On IBM i this comes up just as often, with the app reaching DB2 for i through JTOpen (the AS400 JDBC driver) and a dedicated, often over-permissioned, IBM i profile behind the connection.
+**Real-world parallel:** A stray backup of a config file in a web app's public content, left there by a deploy or an editor, is one of the most common real findings on a Java app pentest: anything a servlet container was never told to protect is just another static file. On IBM i this comes up just as often, with the app reaching DB2 for i through JTOpen (the AS400 JDBC driver) and a dedicated, often over-permissioned, IBM i profile behind the connection. The second finding, a search box that formats its own parameter into SQL, is the other half of nearly every Java-on-IBM-i finding list: the credential leak gets you the database account, and an injectable query gets you the same data without ever needing it.
 
-**Vulnerability:** GET /MYAPP/config/db.properties.bak answers with the datasource the app uses to reach APPLIB/PAYROLL: a JTOpen JDBC URL and the IBM i profile WEBSVC, password in clear text, with no sign-in asked for to fetch the file at all.
+**Vulnerability:** GET /MYAPP/config/db.properties.bak answers with the datasource the app uses to reach APPLIB/PAYROLL: a JTOpen JDBC URL and the IBM i profile WEBSVC, password in clear text, with no sign-in asked for to fetch the file at all. Separately, the team directory's department search (GET /MYAPP/employees?dept=...) formats that parameter directly into the SQL text it runs over the same connection, so a value like ENG' OR '1'='1 returns every row regardless of department, salary column included, with no credential needed at all.
 
 **MITRE ATT&CK:** T1190 Exploit Public-Facing Application, T1552.001 Unsecured Credentials: Credentials In Files, T1078 Valid Accounts
 
@@ -419,14 +419,15 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 2. Request /MYAPP/config/db.properties.bak directly. No sign-in is asked for; it is served as a plain static file.
 3. Read the user and password out of it: WEBSVC and the password the file names.
 4. Sign on to 5250 as WEBSVC with that password, and DSPMSG MSGQ(WEBSVC) to read its own queue.
+5. Separately, try GET /MYAPP/employees?dept=ENG' OR '1'='1 (URL-encode the quotes). Every employee comes back, salary column included, with no sign-in and none of the steps above.
 
-**Consequence in the sim:** Anyone who can reach the web app on the network gets a live IBM i profile and password, with the *USE to the payroll file that profile was given for the app's own database connection.
+**Consequence in the sim:** Anyone who can reach the web app on the network gets a live IBM i profile and password, with the *USE to the payroll file that profile was given for the app's own database connection, or can skip the credential step entirely and pull every salary straight out of the same connection through the search box.
 
 **Flag:** Through the MYAPP payroll web front end on port 9080, find the leaked datasource credential, sign on to 5250 as the service account it names, and read its message queue.
 
-**Fix:** Pull the backup file out of the app's public content (the secure state answers 404 the same as any other missing file) and keep deploy backups out of anything a web server serves. Rotate the leaked password and consider a connection pool or IBM i's own credential vault instead of a plain text property file. (`./scenario.sh set myapp-config-leak secure`)
+**Fix:** Pull the backup file out of the app's public content (the secure state answers 404 the same as any other missing file) and keep deploy backups out of anything a web server serves. Rotate the leaked password and consider a connection pool or IBM i's own credential vault instead of a plain text property file. Bind the department parameter instead of formatting it into the SQL text (the secure state does exactly that); the fix is in how the query is built, not in what WEBSVC may reach, since the app's own connection is supposed to read PAYROLL. (`./scenario.sh set myapp-config-leak secure`)
 
-**Reference:** CWE-530 Exposure of Backup File to an Unauthorized Control Sphere; CWE-256 Unprotected Storage of Credentials; OWASP A05:2021 Security Misconfiguration.
+**Reference:** CWE-530 Exposure of Backup File to an Unauthorized Control Sphere; CWE-256 Unprotected Storage of Credentials; CWE-89 SQL Injection; OWASP A05:2021 Security Misconfiguration; OWASP A03:2021 Injection.
 
 ### 18. The printer session never checks who's asking
 
