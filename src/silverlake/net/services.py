@@ -16,15 +16,16 @@ from collections.abc import Callable
 
 from ..config import check_bind
 from ..system.profiles import ProfileStore
-from . import certs, ftpd, hostsvr, httpd, httpadmin, sshd
+from . import certs, ftpd, hostsvr, httpd, httpadmin, javaapp, sshd
 from . import server as telnet
 
 log = logging.getLogger("silverlake.services")
 
-DEFAULT_PORTS = {"httpadmin": 2001, "ftp": 2121, "mapper": 4449, "signon": 8476,
+DEFAULT_PORTS = {"httpadmin": 2001, "ftp": 2121, "mapper": 4449, "signon": 8476, "myapp": 9080,
                  "tls5250": 5992, "httpadmin_tls": 2010, "ftp_tls": 2990, "signon_tls": 9476, "ssh": 2222}
 ENV_PORTS = {"httpadmin": "SILVERLAKE_HTTPADMIN_PORT", "ftp": "SILVERLAKE_FTP_PORT",
              "mapper": "SILVERLAKE_MAPPER_PORT", "signon": "SILVERLAKE_SIGNON_PORT",
+             "myapp": "SILVERLAKE_MYAPP_PORT",
              "tls5250": "SILVERLAKE_TLS_PORT", "httpadmin_tls": "SILVERLAKE_HTTPADMIN_TLS_PORT",
              "ftp_tls": "SILVERLAKE_FTP_TLS_PORT", "signon_tls": "SILVERLAKE_SIGNON_TLS_PORT",
              "ssh": "SILVERLAKE_SSH_PORT"}
@@ -63,6 +64,8 @@ async def start(host: str, store_of: Callable[[], ProfileStore], env: dict[str, 
         log.info("HTTP Server Administration listening on %s:%d", host, chosen["httpadmin"])
         servers.append(await ftpd.serve(host, chosen["ftp"], store_of, ssl_context=tls))
         log.info("FTP listening on %s:%d", host, chosen["ftp"])
+        servers.append(await httpd.serve(host, chosen["myapp"], store_of, handle=javaapp.handle))
+        log.info("MYAPP payroll web app listening on %s:%d", host, chosen["myapp"])
         servers += await hostsvr.serve(host, chosen["mapper"], chosen["signon"], store_of,
                                        tls_port=chosen["signon_tls"], ssl_context=tls)
         log.info("host server mapper on %s:%d, sign-on server on %s:%d", host, chosen["mapper"], host, chosen["signon"])

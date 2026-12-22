@@ -339,7 +339,28 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Flag:** Through the web console on port 2001, make a server description run a command as the web server's profile and read its message queue.
 
-### 17. The printer session never checks who's asking
+### 17. A backup config file leaks the payroll app's own database password
+
+**Where:** MYAPP payroll web front end, 127.0.0.1:9080 (start the range with ./start.sh --services)
+
+**Real-world parallel:** A stray backup of a config file in a web app's public content, left there by a deploy or an editor, is one of the most common real findings on a Java app pentest: anything a servlet container was never told to protect is just another static file. On IBM i this comes up just as often, with the app reaching DB2 for i through JTOpen (the AS400 JDBC driver) and a dedicated, often over-permissioned, IBM i profile behind the connection.
+
+**Vulnerability:** GET /MYAPP/config/db.properties.bak answers with the datasource the app uses to reach APPLIB/PAYROLL: a JTOpen JDBC URL and the IBM i profile WEBSVC, password in clear text, with no sign-in asked for to fetch the file at all.
+
+**MITRE ATT&CK:** T1190 Exploit Public-Facing Application, T1552.001 Unsecured Credentials: Credentials In Files, T1078 Valid Accounts
+
+**Exploit:**
+
+1. Find the app with a port scan of 127.0.0.1 or by trying 9080. Browse to /MYAPP.
+2. Request /MYAPP/config/db.properties.bak directly. No sign-in is asked for; it is served as a plain static file.
+3. Read the user and password out of it: WEBSVC and the password the file names.
+4. Sign on to 5250 as WEBSVC with that password, and DSPMSG MSGQ(WEBSVC) to read its own queue.
+
+**Consequence in the sim:** Anyone who can reach the web app on the network gets a live IBM i profile and password, with the *USE to the payroll file that profile was given for the app's own database connection.
+
+**Flag:** Through the MYAPP payroll web front end on port 9080, find the leaked datasource credential, sign on to 5250 as the service account it names, and read its message queue.
+
+### 18. The printer session never checks who's asking
 
 **Where:** The 5250 Telnet listener itself (127.0.0.1:5250, no ./start.sh --services needed), the terminal-type negotiation
 
@@ -362,7 +383,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 ## Group E: PASE and the IFS
 
-### 18. The transfer key in the data area
+### 19. The transfer key in the data area
 
 **Where:** PASE terminal, CALL PGM(QP2TERM) or ssh to 127.0.0.1:2222
 
@@ -383,7 +404,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Flag:** As STUDENT, find the data area in APPLIB that holds the payroll transfer settings and read the transfer key out of it.
 
-### 19. The operations area nobody audited
+### 20. The operations area nobody audited
 
 **Where:** PASE terminal, CALL PGM(QP2TERM) or ssh to 127.0.0.1:2222
 
@@ -405,7 +426,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Flag:** As STUDENT, find everything under /QOpenSys/var/ops that anyone can write to. Submit the paths, sorted and joined by a comma with no spaces, or none if there are none.
 
-### 20. The deploy key left on the shelf
+### 21. The deploy key left on the shelf
 
 **Where:** PASE terminal (CALL PGM(QP2TERM)) or ssh to 127.0.0.1:2222; the ssh command inside the shell works too (asyncssh needed, ./setup.sh --ssh)
 
@@ -427,7 +448,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Flag:** As STUDENT, find the private key someone left readable under /QOpenSys/var, work out which account trusts it, log in as that account with it, and read the deploy token in its home directory.
 
-### 21. A writable directory at the front of the operator's PATH
+### 22. A writable directory at the front of the operator's PATH
 
 **Where:** PASE terminal, CALL PGM(QP2TERM) from any 5250 session
 
@@ -449,7 +470,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Flag:** As STUDENT, get a copy of the payroll file into the IFS that STUDENT can read, by making the operator's own login do the copying. Then play the operator: sign on as OPERATOR and run CALL PGM(QP2TERM).
 
-### 22. The system profile that anyone can write and every login runs
+### 23. The system profile that anyone can write and every login runs
 
 **Where:** PASE terminal, CALL PGM(QP2TERM) from any 5250 session
 
@@ -471,7 +492,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Flag:** As STUDENT, get a copy of the payroll file into the IFS that STUDENT can read, without STUDENT ever being allowed to read APPLIB/PAYROLL. Then play the security officer: open a second session as QSECOFR and run CALL PGM(QP2TERM).
 
-### 23. The password typed into the script
+### 24. The password typed into the script
 
 **Where:** PASE terminal, CALL PGM(QP2TERM) or ssh to 127.0.0.1:2222
 
@@ -492,7 +513,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Flag:** As STUDENT, find the password written in a script under /QOpenSys/var and read it out without opening the files one at a time.
 
-### 24. A clerk with no command line who can still open a shell over ssh
+### 25. A clerk with no command line who can still open a shell over ssh
 
 **Where:** ssh listener, 127.0.0.1:2222 (start the range with ./start.sh --services, with asyncssh installed)
 
@@ -513,7 +534,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Flag:** Use the clerk's own password over ssh to read the shell access review ticket in APPLIB/DAILYOPS.
 
-### 25. A key file anyone can write, and an ssh daemon that does not mind
+### 26. A key file anyone can write, and an ssh daemon that does not mind
 
 **Where:** ssh listener, 127.0.0.1:2222 (start the range with ./start.sh --services, with asyncssh installed)
 

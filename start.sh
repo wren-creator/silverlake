@@ -8,7 +8,7 @@ source ./lib.sh
 usage() {
   echo "usage: ./start.sh [-p PORT | --port PORT] [--services] [--real-ports] [--lan ADDRESS] [--auto-port]"
   echo "  Listens on 127.0.0.1, default port 5250. SILVERLAKE_PORT does the same."
-  echo "  --services also starts the network services (HTTP Admin 2001, FTP 2121, host servers 4449 and 8476, and TLS ports when ./setup.sh made a certificate), loopback only."
+  echo "  --services also starts the network services (HTTP Admin 2001, FTP 2121, host servers 4449 and 8476, the MYAPP web app 9080, and TLS ports when ./setup.sh made a certificate), loopback only."
   echo "  --lan ADDRESS listens on one private IPv4 address of this machine (10.x, 172.16-31.x, 192.168.x) instead of loopback, for a lab server reached over the LAN. Never 0.0.0.0, never a public address. The range is vulnerable on purpose: only do this on a network you trust. SILVERLAKE_HOST with SILVERLAKE_ALLOW_LAN=1 does the same."
   echo "  SILVERLAKE_SERVICES=1 does the same, and ./scenario.sh keeps it across its restart."
   echo "  --real-ports uses the real IBM i numbers where they differ (23, 992, 21, 990, 449, 22). Those are below 1024, so the account must be allowed to bind them (root, or a Linux sysctl, see docs/services.md). SILVERLAKE_REAL_PORTS=1 does the same. A SILVERLAKE_*_PORT you set yourself wins."
@@ -91,7 +91,7 @@ if [ -n "$SERVICES" ]; then
   if [ -n "$TLS_ON" ]; then
     specs+=("5250 TLS:SILVERLAKE_TLS_PORT:5992" "HTTP Admin TLS:SILVERLAKE_HTTPADMIN_TLS_PORT:2010" "FTP TLS:SILVERLAKE_FTP_TLS_PORT:2990" "Sign-on TLS:SILVERLAKE_SIGNON_TLS_PORT:9476")
   fi
-  specs+=("HTTP Admin:SILVERLAKE_HTTPADMIN_PORT:2001" "FTP:SILVERLAKE_FTP_PORT:2121" "Host server mapper:SILVERLAKE_MAPPER_PORT:4449" "Sign-on server:SILVERLAKE_SIGNON_PORT:8476" "ssh:SILVERLAKE_SSH_PORT:2222")
+  specs+=("HTTP Admin:SILVERLAKE_HTTPADMIN_PORT:2001" "FTP:SILVERLAKE_FTP_PORT:2121" "Host server mapper:SILVERLAKE_MAPPER_PORT:4449" "Sign-on server:SILVERLAKE_SIGNON_PORT:8476" "MYAPP:SILVERLAKE_MYAPP_PORT:9080" "ssh:SILVERLAKE_SSH_PORT:2222")
   for spec in "${specs[@]}"; do
     IFS=: read -r svc svc_var svc_default <<<"$spec"
     svc_port="${!svc_var:-$svc_default}"
@@ -133,6 +133,7 @@ if [ -n "$listening" ]; then
   echo "  5250 sign-on   $HOST:$PORT   (tn5250 $HOST:$PORT)"
   [ -n "$SERVICES" ] && echo "  HTTP Admin     $HOST:${SILVERLAKE_HTTPADMIN_PORT:-2001}   (http://$HOST:${SILVERLAKE_HTTPADMIN_PORT:-2001}/HTTPAdmin)"
   [ -n "$SERVICES" ] && echo "  FTP            $HOST:${SILVERLAKE_FTP_PORT:-2121}   (ftp $HOST ${SILVERLAKE_FTP_PORT:-2121})"
+  [ -n "$SERVICES" ] && echo "  MYAPP web app  $HOST:${SILVERLAKE_MYAPP_PORT:-9080}   (http://$HOST:${SILVERLAKE_MYAPP_PORT:-9080}/MYAPP)"
   if [ -n "$SERVICES" ] && [ -f "${SILVERLAKE_TLS_DIR:-.tls}/cert.pem" ]; then
     echo "  TLS            5250 $HOST:${SILVERLAKE_TLS_PORT:-5992}, console $HOST:${SILVERLAKE_HTTPADMIN_TLS_PORT:-2010}, FTP $HOST:${SILVERLAKE_FTP_TLS_PORT:-2990} (implicit), sign-on $HOST:${SILVERLAKE_SIGNON_TLS_PORT:-9476}"
   elif [ -n "$SERVICES" ]; then

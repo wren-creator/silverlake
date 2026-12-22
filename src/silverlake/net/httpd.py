@@ -9,7 +9,8 @@ import logging
 from collections.abc import Callable
 
 from ..system.profiles import ProfileStore
-from .httpadmin import MAX_BODY, Request, Response, State, handle
+from .httpadmin import MAX_BODY, Request, Response, State
+from .httpadmin import handle as _console_handle
 
 log = logging.getLogger("silverlake.http")
 
@@ -55,8 +56,10 @@ def _wire(resp: Response) -> bytes:
 
 
 async def serve(host: str, port: int, store_of: Callable[[], ProfileStore], ssl_context=None,
-                state: State | None = None) -> asyncio.Server:
-    state = state or State()
+                state: object | None = None, handle: Callable | None = None) -> asyncio.Server:
+    handle = handle or _console_handle
+    if state is None and handle is _console_handle:
+        state = State()
 
     async def on_client(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:

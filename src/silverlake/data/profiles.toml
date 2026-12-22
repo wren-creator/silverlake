@@ -163,6 +163,11 @@ password = "DEVADMIN"
 text = "Programmer who was given *SECADM for a day, years ago."
 
 [[profile]]
+name = "WEBSVC"
+password = "Liberty#2026"
+text = "Service account the MYAPP payroll web front end uses for its own IBM i database connection."
+
+[[profile]]
 name = "NOPWD"
 password = "*NONE"
 text = "PASSWORD(*NONE). Cannot sign on, can still own things and run jobs."
@@ -202,6 +207,7 @@ public = "*EXCLUDE"
 [authorization_list.entries]
 SECADMIN = "*ALL"
 OPERATOR = "*USE"
+WEBSVC = "*USE"
 
 # Public authorities on QSYS (*USE) and QGPL (*CHANGE) and their owner (QSYS) were
 # read off a real IBM i with DSPOBJAUT. The others are guesses.
@@ -964,6 +970,21 @@ sev = "00"
 userq = true
 messages = [
   { from = "QSECOFR", when = "2026-10-27T05:12:09", text = "Web console deploy key rotated. Old key tag @@FLAG:httpadmin-ssi-injection@@ retired." },
+]
+
+[[object]]
+name = "WEBSVC"
+library = "QUSRSYS"
+type = "*MSGQ"
+owner = "WEBSVC"
+public = "*EXCLUDE"
+text = "Message queue of the MYAPP service account"
+[object.data]
+dlvry = "*HOLD"
+sev = "00"
+userq = true
+messages = [
+  { from = "SECADMIN", when = "2026-11-18T09:40:02", text = "MYAPP datasource rotation ticket @@FLAG:myapp-config-leak@@." },
 ]
 
 [[object]]

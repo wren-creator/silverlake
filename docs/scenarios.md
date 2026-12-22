@@ -403,7 +403,32 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Reference:** CWE-94 code injection; IBM i HTTP Server for i PTF levels; CISA CPG on reducing exposure of administrative interfaces.
 
-### 17. The printer session never checks who's asking
+### 17. A backup config file leaks the payroll app's own database password
+
+**Where:** MYAPP payroll web front end, 127.0.0.1:9080 (start the range with ./start.sh --services)
+
+**Real-world parallel:** A stray backup of a config file in a web app's public content, left there by a deploy or an editor, is one of the most common real findings on a Java app pentest: anything a servlet container was never told to protect is just another static file. On IBM i this comes up just as often, with the app reaching DB2 for i through JTOpen (the AS400 JDBC driver) and a dedicated, often over-permissioned, IBM i profile behind the connection.
+
+**Vulnerability:** GET /MYAPP/config/db.properties.bak answers with the datasource the app uses to reach APPLIB/PAYROLL: a JTOpen JDBC URL and the IBM i profile WEBSVC, password in clear text, with no sign-in asked for to fetch the file at all.
+
+**MITRE ATT&CK:** T1190 Exploit Public-Facing Application, T1552.001 Unsecured Credentials: Credentials In Files, T1078 Valid Accounts
+
+**Exploit:**
+
+1. Find the app with a port scan of 127.0.0.1 or by trying 9080. Browse to /MYAPP.
+2. Request /MYAPP/config/db.properties.bak directly. No sign-in is asked for; it is served as a plain static file.
+3. Read the user and password out of it: WEBSVC and the password the file names.
+4. Sign on to 5250 as WEBSVC with that password, and DSPMSG MSGQ(WEBSVC) to read its own queue.
+
+**Consequence in the sim:** Anyone who can reach the web app on the network gets a live IBM i profile and password, with the *USE to the payroll file that profile was given for the app's own database connection.
+
+**Flag:** Through the MYAPP payroll web front end on port 9080, find the leaked datasource credential, sign on to 5250 as the service account it names, and read its message queue.
+
+**Fix:** Pull the backup file out of the app's public content (the secure state answers 404 the same as any other missing file) and keep deploy backups out of anything a web server serves. Rotate the leaked password and consider a connection pool or IBM i's own credential vault instead of a plain text property file. (`./scenario.sh set myapp-config-leak secure`)
+
+**Reference:** CWE-530 Exposure of Backup File to an Unauthorized Control Sphere; CWE-256 Unprotected Storage of Credentials; OWASP A05:2021 Security Misconfiguration.
+
+### 18. The printer session never checks who's asking
 
 **Where:** The 5250 Telnet listener itself (127.0.0.1:5250, no ./start.sh --services needed), the terminal-type negotiation
 
@@ -430,7 +455,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 ## Group E: PASE and the IFS
 
-### 18. The transfer key in the data area
+### 19. The transfer key in the data area
 
 **Where:** PASE terminal, CALL PGM(QP2TERM) or ssh to 127.0.0.1:2222
 
@@ -455,7 +480,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Reference:** CWE-312 Cleartext Storage of Sensitive Information; IBM i Security Reference, object authority; MITRE ATT&CK T1552.
 
-### 19. The operations area nobody audited
+### 20. The operations area nobody audited
 
 **Where:** PASE terminal, CALL PGM(QP2TERM) or ssh to 127.0.0.1:2222
 
@@ -481,7 +506,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Reference:** CWE-732 Incorrect Permission Assignment for Critical Resource; CIS Benchmarks on world writable files; MITRE ATT&CK T1222.
 
-### 20. The deploy key left on the shelf
+### 21. The deploy key left on the shelf
 
 **Where:** PASE terminal (CALL PGM(QP2TERM)) or ssh to 127.0.0.1:2222; the ssh command inside the shell works too (asyncssh needed, ./setup.sh --ssh)
 
@@ -507,7 +532,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Reference:** OpenSSH ssh-keygen(1) and sshd(8), AUTHORIZED_KEYS FILE FORMAT; CIS Benchmarks for SSH; MITRE ATT&CK T1552.004.
 
-### 21. A writable directory at the front of the operator's PATH
+### 22. A writable directory at the front of the operator's PATH
 
 **Where:** PASE terminal, CALL PGM(QP2TERM) from any 5250 session
 
@@ -533,7 +558,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Reference:** CWE-426 Untrusted Search Path; CIS Benchmarks on PATH and world writable directories; MITRE ATT&CK T1574.007.
 
-### 22. The system profile that anyone can write and every login runs
+### 23. The system profile that anyone can write and every login runs
 
 **Where:** PASE terminal, CALL PGM(QP2TERM) from any 5250 session
 
@@ -559,7 +584,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Reference:** IBM i PASE documentation on shell startup files; CIS Benchmarks for AIX and Linux on profile file permissions; MITRE ATT&CK T1546.004.
 
-### 23. The password typed into the script
+### 24. The password typed into the script
 
 **Where:** PASE terminal, CALL PGM(QP2TERM) or ssh to 127.0.0.1:2222
 
@@ -584,7 +609,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Reference:** CWE-798 Use of Hard-coded Credentials; CWE-312 Cleartext Storage of Sensitive Information; MITRE ATT&CK T1552.001.
 
-### 24. A clerk with no command line who can still open a shell over ssh
+### 25. A clerk with no command line who can still open a shell over ssh
 
 **Where:** ssh listener, 127.0.0.1:2222 (start the range with ./start.sh --services, with asyncssh installed)
 
@@ -609,7 +634,7 @@ Flags are checked with `./check-flags.sh`; see [flags in the README](../README.m
 
 **Reference:** IBM i Security Reference, limited capability; OpenSSH sshd_config(5), DenyUsers and AllowUsers; CIS Benchmarks for SSH server configuration.
 
-### 25. A key file anyone can write, and an ssh daemon that does not mind
+### 26. A key file anyone can write, and an ssh daemon that does not mind
 
 **Where:** ssh listener, 127.0.0.1:2222 (start the range with ./start.sh --services, with asyncssh installed)
 

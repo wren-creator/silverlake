@@ -17,6 +17,7 @@ Silverlake does not use the standard ports for everything. Some are on a differe
 | Host server mapper | 4449 | 449 | 449 is privileged | `SILVERLAKE_MAPPER_PORT` |
 | Sign-on server | 8476 | 8476 | same as real | `SILVERLAKE_SIGNON_PORT` |
 | Sign-on server over TLS | 9476 | 9476 | same as real | `SILVERLAKE_SIGNON_TLS_PORT` |
+| MYAPP web app (lesson `myapp-config-leak`) | 9080 | 9080 | same as real, the WebSphere Liberty default | `SILVERLAKE_MYAPP_PORT` |
 | ssh (PASE shell, needs asyncssh) | 2222 | 22 | 22 is privileged | `SILVERLAKE_SSH_PORT` |
 
 Two services cannot share a port, and `start.sh` and the server both say so. The mapper names the sign-on servers' ports in its answers (`as-signon`, `as-signon-s`), so if you move one the mapper follows. It also names the standard ports (8470 to 8475, and 9471) for the other host servers, and nothing listens on them.
@@ -38,7 +39,7 @@ Things to know when you point a tool at it:
 
 - **Clients with a port option** just need it: `tn5250 ssl:127.0.0.1:5992`, `ftp 127.0.0.1 2121`, a browser at `http://127.0.0.1:2001/HTTPAdmin` or `https://127.0.0.1:2010/HTTPAdmin`.
 - **Clients that hard code the real ports** (an FTP client that insists on 21, a host server client that goes to 449 first, a 5250 client that goes to 23 or 992) will not find anything. Either give them the port or forward the real one to ours, loopback only and needing root for a low port, for example `sudo socat TCP-LISTEN:21,bind=127.0.0.1,fork TCP:127.0.0.1:2121`. Silverlake does not do this for you.
-- **Scanners** need the port list: `nmap -p 5250,5992,2001,2010,2121,2990,4449,8476,9476,2222 127.0.0.1`. A default scan of 127.0.0.1 will not find 5250, 5992, 2121, 2990, 2222 or 4449, and a scan of the real port numbers will find nothing at 23, 992, 21, 990 or 449. The `ibmi-httpadmin-nse` script works as is, because 2001 and 2010 are the real ports.
+- **Scanners** need the port list: `nmap -p 5250,5992,2001,2010,2121,2990,4449,8476,9476,9080,2222 127.0.0.1`. A default scan of 127.0.0.1 will not find 5250, 5992, 2121, 2990, 2222 or 4449, and a scan of the real port numbers will find nothing at 23, 992, 21, 990 or 449. The `ibmi-httpadmin-nse` script works as is, because 2001 and 2010 are the real ports, and so does anything that just tries 9080, since MYAPP sits on its real default.
 - **A port in use:** `start.sh` checks the 5250 port and each service port before it starts and names the variable to change.
 - **Restarts:** `./scenario.sh` restarts with `--services` if the range was started with it, but it does not remember a custom port. Export the `SILVERLAKE_*_PORT` variables in the shell you run it from.
 - `./status.sh` lists every socket the process holds and fails if any is beyond loopback, unless the range was started with `--lan`, in which case the one LAN address it was told to use is reported as a warning and anything else still fails.
@@ -65,6 +66,7 @@ What is checked and what is not: all of it is tested with Python's `ssl` and `ft
 | HTTP Server Administration console | built |
 | FTP | built, with RCMD |
 | Server mapper and sign-on server | built |
+| MYAPP web app | built, one static leak |
 | TLS on the 5250 port, the console, FTP and the sign-on server | built, with a self-signed certificate |
 
 ## FTP
@@ -103,6 +105,14 @@ Real systems differ here. A real console on PUB400 answers `Server: Apache` and 
 
 `DSPPTF LICPGM(5770DG1) SELECT(*ALL) OUTPUT(*)` from the 5250 command line reads the same record: a real `DSPPTF` opens a screen listing every PTF for a licensed program with its apply status (temporarily applied, permanently applied, superseded, damaged...), and Silverlake has no capture to build that screen from, so it answers with one message line instead, naming the one PTF it tracks and whether it is applied. `SELECT` and `OUTPUT` are accepted so a copied command line still runs, and are not acted on. Any other `LICPGM` says plainly that nothing is modeled for it, rather than guessing at a real product's PTF list.
 
+## The MYAPP web app
+
+`http://127.0.0.1:9080/MYAPP`, the Java payroll front end the HTTP Admin console's server list already names (`net/javaapp.py`). There is no real JVM here (see docs/not-faked.md): it answers like a WebSphere/Liberty hosted app on IBM i from outside it, not inside one. No sign-in page is built, since the one thing this models is a static resource a servlet container never protects.
+
+Lesson `myapp-config-leak`: `GET /MYAPP/config/db.properties.bak` serves, with no sign-in asked for, a datasource backup naming the JTOpen JDBC connection the app uses to reach `APPLIB/PAYROLL`, the IBM i profile `WEBSVC` and its password, in clear text. The fix pulls the file out of the app's public content (`system.myapp_config_exposed` off), after which the path is a plain 404. Signing on to 5250 as `WEBSVC` with the leaked password and reading its own message queue (`DSPMSG MSGQ(WEBSVC)`, public `*EXCLUDE`) is the lesson's flag.
+
+What is not faked: no real Java app, WebSphere/Liberty instance or servlet container is modeled, only the shape of the one real mistake this lesson teaches. No TLS port yet, and nothing else about the app (a login, a payroll screen, a second page) is built, since nothing beyond the one leak has a lesson that needs it.
+
 ## Serving on a LAN
 
 By default every port is on 127.0.0.1. For a lab server that students reach from other machines, opt in:
@@ -111,7 +121,7 @@ By default every port is on 127.0.0.1. For a lab server that students reach from
 ./start.sh --lan 192.168.68.125 --services
 ```
 
-or `SILVERLAKE_HOST=192.168.68.125 SILVERLAKE_ALLOW_LAN=1 ./start.sh --services`. Every listener (5250, the console, FTP, host servers, TLS ports, ssh) binds to that one address, and loopback is then not listening. The rules:
+or `SILVERLAKE_HOST=192.168.68.125 SILVERLAKE_ALLOW_LAN=1 ./start.sh --services`. Every listener (5250, the console, FTP, host servers, MYAPP, TLS ports, ssh) binds to that one address, and loopback is then not listening. The rules:
 
 - **One private IPv4 address of the machine.** 10.x, 172.16 to 31.x, 192.168.x, or link-local. `0.0.0.0`, `::`, a public address and a hostname are refused, in `config.check_bind` and again in `lib.sh`, so one typo cannot put the range on the internet. The address has to belong to the machine or the bind fails.
 - **It warns every time**, and `./status.sh` reports the sockets as "opted in". `./scenario.sh` and `./reset.sh` keep the address across their restart (it is remembered in `state/lan.host`).
