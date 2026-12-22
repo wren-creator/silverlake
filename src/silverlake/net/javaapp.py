@@ -66,9 +66,12 @@ _HOME_BODY = ('<p>Employee payroll self-service.</p>'
 def _search_employees(store: ProfileStore, dept: str) -> list[tuple]:
     """Every PAYROLL row whose DEPT matches, through the app's own WEBSVC connection: no 5250
     authority check here, the same as a real app's own pooled database connection."""
+    payroll = store.objects.get(("APPLIB", "PAYROLL", "*FILE"))
+    if payroll is None:
+        return []
     conn = sqlite3.connect(":memory:")
     try:
-        dbfiles.seed_table(conn, store.objects[("APPLIB", "PAYROLL", "*FILE")])
+        dbfiles.seed_table(conn, payroll)
         statement = "SELECT EMPNO, NAME, DEPT, SALARY FROM PAYROLL WHERE DEPT = "
         if store.system.myapp_employees_sqli:
             return conn.execute(statement + f"'{dept}'").fetchall()
