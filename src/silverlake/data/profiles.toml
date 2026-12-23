@@ -452,6 +452,19 @@ source_file = "payrunx.rpgle"
 
 [[object]]
 library = "APPLIB"
+name = "EMPBRWS"
+type = "*PGM"
+owner = "QSECOFR"
+public = "*USE"
+text = "Staff directory, as a scrolling subfile with a window to confirm F3."
+[object.data]
+attr = "RPGLE"
+usrprf = "*USER"
+useadpaut = "*YES"
+source_file = "empbrws.rpgle"
+
+[[object]]
+library = "APPLIB"
 name = "VAULT"
 type = "*FILE"
 owner = "QSECOFR"
@@ -614,6 +627,17 @@ text = "Employee inquiry screen, used by PAYLOOK."
 [object.data]
 attr = "DSPF"
 dds_file = "paylook.dspf"
+
+[[object]]
+library = "APPLIB"
+name = "EMPBRWSD"
+type = "*FILE"
+owner = "QSECOFR"
+public = "*USE"
+text = "Display file for EMPBRWS: a subfile and a confirm window."
+[object.data]
+attr = "DSPF"
+dds_file = "empbrwsd.dspf"
 
 [[object]]
 library = "APPLIB"

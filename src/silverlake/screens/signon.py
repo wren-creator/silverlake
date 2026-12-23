@@ -445,7 +445,12 @@ class SignonController:
         if self.view[0] == "dspovrview":
             return overrides_screen(self.view[1], SYSTEM_NAME, message, self.view[2])
         if self.view[0] == "rpgview":
-            return rpg.to_screen(self.view[1].data, message)
+            run = self.view[1]
+            screen = rpg.to_screen(run.data, message, sfl_top=run.sfl_top)
+            if run.data.window is not None and run.under is not None:
+                return rpg.with_window(run.under, screen, run.data.window)
+            run.under = screen
+            return screen
         if self.view[0] == "widget":
             return self.view[1].screen(message)
         if self.view[0] == "spoolview":
@@ -946,12 +951,18 @@ class SignonController:
         being ended, closes the program with the screen."""
         run = self.view[1]
         data = run.data
+        if data.subfile is not None and aid in ("ROLLUP", "ROLLDOWN"):
+            last = max(0, len(data.subfile.rows) - data.subfile.page_size)
+            step = data.subfile.page_size if aid == "ROLLUP" else -data.subfile.page_size
+            run.sfl_top = max(0, min(run.sfl_top + step, last))
+            return self._draw_view()
         if not rpg.usable_key(data, aid):
             return self._draw_view("Function key not allowed.")
         bad = rpg.bad_numeric(data, values)
         if bad:
             return self._draw_view(f"Field {bad.upper()} takes numbers only.")
         run.send(aid, values)
+        run.sfl_top = 0        # a real round trip starts back at the top of whatever the program just loaded
         if not run.done:
             return self._draw_view()
         self.view = None

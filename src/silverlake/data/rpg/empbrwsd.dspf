@@ -1,0 +1,27 @@
+     A* EMPBRWSD.DSPF -- display file for EMPBRWS, a subfile browse of
+     A* STAFF, with a small WINDOW-format popup confirming exit.
+
+     A          R SFLREC                    SFL
+     A            EMPNO          5S 0O  4  3
+     A            NAME          20   O  4 10
+     A            DEPT           4   O  4 32
+     A            SALARY         7S 0O  4 38
+
+     A          R SFLCTL                    SFLCTL(SFLREC) CF03(03)
+     A                                      SFLSIZ(0100)
+     A                                      SFLPAG(0006)
+     A                                      SFLDSP
+     A                                      SFLDSPCTL
+     A                                      SFLCLR
+     A                                      SFLEND
+     A                                  1 30'Employee Browse'
+     A                                  3  3'Emp#'
+     A                                  3 10'Name'
+     A                                  3 32'Dept'
+     A                                  3 38'Salary'
+     A                                 22  3'F3=Exit'
+
+     A          R CONFIRM                   WINDOW(10 28 3 24)
+     A                                  1  2'Really exit? (Y/N)'
+     A                                  2  2'Type Y or N:'
+     A            ANS            1A  B  2 15

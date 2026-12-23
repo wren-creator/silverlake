@@ -6,7 +6,7 @@ This is the first milestone of the RPG phase. It is a runner, not a compiler.
 
 ## What works
 
-- **CALL** of a program you hold `*USE` to, qualified or found through the library list. The seeded programs are `APPLIB/ADVENTURE` (a text adventure) and `APPLIB/SALESRPT` (one screen of calculations), both from rpgle_library's examples. APPLIB is not on a basic profile's library list, so type the library.
+- **CALL** of a program you hold `*USE` to, qualified or found through the library list. The seeded programs are `APPLIB/ADVENTURE` (a text adventure), `APPLIB/SALESRPT` (one screen of calculations), both from rpgle_library's examples, and `APPLIB/EMPBRWS` (a subfile browse with a confirm window, see "Subfiles and windows" below). APPLIB is not on a basic profile's library list, so type the library.
 - **The screen** lands where the DDS put it. Constants and output fields draw as text, input fields as input. Text that would run off the edge is clipped.
 - **Keys.** Enter always goes to the program. A function key goes to it only if the display file names it (`CF03(03)` or `CA03(03)`), the way a real display file works. Any other key is refused where it stands with "Function key not allowed." The program decides when it ends, so F3 means nothing unless the DDS asked for it.
 - **Number fields.** A real 5250 keyboard will not let a letter into a numeric field. Ours checks on Enter, says "Field X takes numbers only." and shows the screen again without the program seeing the input.
@@ -75,8 +75,18 @@ A program's `WORKSTN` file is a `*FILE` object with attribute DSPF that carries 
 
 - **A simplification.** After the library list, the program's own library is tried. A real job would fail to open a display file whose library is not on the list, and that would make `CALL APPLIB/ADVENTURE` fail for anyone who had not run ADDLIBLE first. Programs and files that are not on the list otherwise follow the list.
 - **Older form.** A program object may still carry its DDS inline in `data["dspf"]`. It is used only when no display file of that name is on the list, so programs made before this change keep working.
-- **Seeded.** `SCREEN` (ADVENTURE), `REPORT` (SALESRPT), `EMPINQ` (PAYLOOK), `SALADJ` (PAYADJ) and `RUNCMD`, all in APPLIB. The first two are named after the F-specs in the library's example programs.
+- **Seeded.** `SCREEN` (ADVENTURE), `REPORT` (SALESRPT), `EMPINQ` (PAYLOOK), `SALADJ` (PAYADJ), `RUNCMD` and `EMPBRWSD` (EMPBRWS), all in APPLIB. The first two are named after the F-specs in the library's example programs.
 - A program with more than one display file gets their record formats merged, since the runtime takes one set.
+
+## Subfiles and windows
+
+A simulator-fidelity addition, not a security lesson: no vulnerability, flag or fix lives here. rpgle_library (Python port only so far; see its own `docs/LANGUAGE.md` and `docs/DDS_REFERENCE.md`) parses `SFL`, `SFLCTL`, `SFLSIZ`, `SFLPAG`, `SFLDSP`, `SFLDSPCTL`, `SFLCLR`, `SFLEND`, `SFLRCDNBR` and `WINDOW`, and `EXFMT` on a subfile control format returns every loaded row at once (`ScreenData.subfile`), leaving pagination to whoever is drawing the screen, not the program.
+
+- **Paging is Silverlake's own, not the program's.** `rpg.to_screen` folds the subfile's current page (`Run.sfl_top`, a row index, not an RRN) in beside whatever the control format draws; Roll Up and Roll Down (`screens/signon.py`'s `_in_rpg`) move `sfl_top` and redraw straight from `_draw_view`, the same as every other paged list here (Work with Objects, Display Messages, and the rest), never a trip back into the generator. A real round trip into the program (any other key) resets `sfl_top` to 0, since the subfile the program just loaded may be entirely new.
+- **A window is composited, not drawn fresh.** `ScreenData.window`'s own fields are already at absolute screen coordinates (the runtime did that shift), so `rpg.with_window` lays them, and a border around them, over `Run.under`, the last screen drawn before the window appeared, instead of clearing to just the window. The border glyphs (`rpg._window_border`) are Silverlake's own: no WDWBORDER convention has been captured from a real system, so this is not a claim about what IBM i actually draws, only something to look at.
+- **Seeded.** `EMPBRWS` is a read-only subfile browse of `STAFF`, six rows a page, with `EMPBRWSD` as its display file. F3 opens a small window (`CONFIRM`) asking Y or N before the program actually ends, so both features show up in the one program.
+- **Not wired here.** An editable subfile, an operator typing into a subfile row and the program reading the change back with `READC`, needs the host to collect `Resume.subfile_rows` from whichever rows are on screen; `screens/signon.py` does not do that yet, since EMPBRWS never needed it. rpgle_library's own runtime and test suite already support `READC`, `UPDATE` and `CHAIN rrn SFLREC` fully; only Silverlake's side of that is missing.
+- **Only the first input on a row is named** (see "What it is not (yet)" below), same rule, same caveat, for a subfile row as for any other.
 
 ## Source and compiling
 

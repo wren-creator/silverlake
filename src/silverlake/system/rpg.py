@@ -24,8 +24,8 @@ from . import messages, overrides, spool as spoolmod
 from .authority import USE, Auth, SpecialAuthority
 
 try:
-    from rpgle import (CallError, Database, LoadedProgram, ProgramLoader, Resume, RpgleError, parse_dds,
-                       parse_lf, parse_pf, parse_prtf, parse_rpgle, run_program, Spool)
+    from rpgle import (CallError, Database, LoadedProgram, ProgramLoader, RenderedField, Resume, RpgleError,
+                       parse_dds, parse_lf, parse_pf, parse_prtf, parse_rpgle, run_program, Spool)
     AVAILABLE = True
 except ImportError:                       # the RPG runtime is optional: Silverlake runs without it
     AVAILABLE = False
@@ -133,6 +133,8 @@ class Run:
         self.data = None            # the ScreenData being shown
         self.done = False
         self.error = ""
+        self.sfl_top = 0            # the subfile's current page, by row index, reset on every real EXFMT
+        self.under: Screen | None = None   # the screen a WINDOW format's own is overlaid on, not cleared to
 
     @property
     def label(self) -> str:
@@ -583,29 +585,81 @@ def start(store, actor, obj, session) -> tuple[Run | None, messages.Message | No
 
 # -- the screen a program shows -----------------------------------------------------------------------
 
-def to_screen(data, message: str = "") -> Screen:
+def _subfile_fields(subfile, sfl_top: int) -> tuple[list, dict[int, str]]:
+    """The current page's subfile rows laid onto real screen rows, folded in beside the control
+    record's own fields: row 0 of the page sits at the detail format's own declared row (already in
+    data.fields' coordinates), row 1 the next line down, and so on. Every loaded record is in
+    `subfile.rows`, not just this page -- paging is Silverlake's own ROLLUP/ROLLDOWN handling against
+    sfl_top, never a trip back into the program, the same way a real 5250 scrolls what it already has."""
+    fields: list = []
+    input_map: dict[int, str] = {}
+    page = subfile.rows[sfl_top:sfl_top + subfile.page_size]
+    for i, row in enumerate(page):
+        for f in row.fields:
+            fields.append(RenderedField(row=f.row + i, col=f.col, text=f.text, input=f.input, length=f.length))
+        for rel_row, name in subfile.input_map.items():
+            input_map[rel_row + i] = name
+    return fields, input_map
+
+
+def to_screen(data, message: str = "", sfl_top: int = 0) -> Screen:
     """A ScreenData as a terminal screen. The runtime has already turned DDS positions (which start at 1)
     into 0-based ones, the way this screen model counts. Text is clipped at the edge rather than refused. Only the first
     input on a row is named (the runtime keys input by row), so a second one on the same row is shown
-    as plain text."""
+    as plain text. sfl_top is which page of a subfile format is showing, by row index into data.subfile.rows,
+    Silverlake's own state, not the runtime's (see _in_rpg's ROLLUP/ROLLDOWN handling)."""
+    fields, input_map = data.fields, data.input_map
+    if data.subfile is not None:
+        sfl_fields, sfl_input_map = _subfile_fields(data.subfile, sfl_top)
+        fields = [*fields, *sfl_fields]
+        input_map = {**input_map, **sfl_input_map}
     rows: list[Text | Input] = []
     named: set[int] = set()
-    for f in data.fields:
+    for f in fields:
         r, c = f.row, f.col                       # the runtime already counts from 0
         if not (0 <= r < ROWS and 0 <= c < COLS):
             continue
         if r == 0 and c == 0:
             c = 1                                  # the attribute cell needs a cell before the first one
-        if f.input and f.row in data.input_map and f.row not in named:
+        if f.input and f.row in input_map and f.row not in named:
             named.add(f.row)
             length = max(1, min(f.length or 1, ROWS * COLS - 2 - (r * COLS + c)))
-            rows.append(Input(r, c, length, data.input_map[f.row], value=f.text.rstrip()))
+            rows.append(Input(r, c, length, input_map[f.row], value=f.text.rstrip()))
         elif f.text.strip() or f.input:
             rows.append(Text(r, c, f.text[:COLS - c], ds.ATTR_GREEN))
     if message:
         rows.append(Text(23, 1, message[:77], ds.ATTR_WHITE))
-    cursor = data.input_map.get(data.cursor.row) if data.input_map else None
+    cursor = input_map.get(data.cursor.row) if input_map else None
     return Screen(rows, cursor=cursor if cursor in {x.name for x in rows if isinstance(x, Input)} else None)
+
+
+def _window_border(window) -> list[Text]:
+    """A plain rectangle one row/column outside a WINDOW format's own stated area, so its content
+    stays clear of it. The glyphs are ours: no WDWBORDER convention has been captured from a real
+    system yet, so this isn't claimed as what IBM i actually draws."""
+    r0, c0 = window.row - 1, window.col - 1   # the window's own top-left, 0-indexed
+    r1, c1 = r0 + window.rows - 1, c0 + window.cols - 1
+    top, bottom, left, right = r0 - 1, r1 + 1, c0 - 1, c1 + 1
+    out: list[Text] = []
+    if 0 <= left and right < COLS:
+        width = right - left + 1
+        if 0 <= top < ROWS:
+            out.append(Text(top, left, "+" + "-" * (width - 2) + "+"))
+        if 0 <= bottom < ROWS:
+            out.append(Text(bottom, left, "+" + "-" * (width - 2) + "+"))
+    for r in range(max(top + 1, 0), min(bottom, ROWS)):
+        if 0 <= left < COLS:
+            out.append(Text(r, left, "|"))
+        if 0 <= right < COLS:
+            out.append(Text(r, right, "|"))
+    return out
+
+
+def with_window(under: Screen, window_screen: Screen, window) -> Screen:
+    """A WINDOW format's own screen (already positioned at absolute coordinates by the runtime),
+    composited over whatever was showing right before it, with a border around its own area, instead
+    of clearing the screen to just the window the way an ordinary EXFMT would."""
+    return Screen([*under.fields, *_window_border(window), *window_screen.fields], cursor=window_screen.cursor)
 
 
 def usable_key(data, aid: str) -> bool:
