@@ -36,7 +36,8 @@ LIBCRTAUT = CHANGE          # "same as the create authority for QSYS", from QCRT
 # which has no *ADD, so "needs *ADD to QSYS" cannot be what stops ordinary users. What
 # stopped a basic profile on a real system was authority to the command itself ("Not
 # authorized to command CRTLIB in library *LIBL."), and commands are not objects here yet.
-TYPES = ("*LIB", "*FILE", "*CMD", "*MENU", "*PGM", "*MODULE", "*OUTQ", "*MSGQ", "*DTAARA", "*DTAQ", "*USRSPC", "*AUTL")   # the object types modeled so far
+TYPES = ("*LIB", "*FILE", "*CMD", "*MENU", "*PGM", "*MODULE", "*OUTQ", "*MSGQ", "*DTAARA", "*DTAQ", "*USRSPC", "*AUTL",
+         "*GDG")   # the object types modeled so far; *GDG is not a real IBM i object type (system/gdg.py)
 
 
 @dataclass(frozen=True)

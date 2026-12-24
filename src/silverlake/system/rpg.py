@@ -20,8 +20,9 @@ from typing import Any
 
 from ..proto import datastream as ds
 from ..screens.model import COLS, ROWS, Input, Screen, Text
-from . import messages, overrides, spool as spoolmod
+from . import gdg, messages, overrides, spool as spoolmod
 from .authority import USE, Auth, SpecialAuthority
+from .objects import Done
 
 try:
     from rpgle import (CallError, Database, LoadedProgram, ProgramLoader, RenderedField, Resume, RpgleError,
@@ -221,6 +222,11 @@ class Files:
             # that matters for a USROPN file is read again, live, by open_user_file() when OPEN runs.
             user_open = device == "DISK" and getattr(fs, "user_open", False)
             opened = name if user_open else overrides.target(self.session, name)
+            if not user_open:
+                resolved = gdg.resolve_target(self.store, who, opened, self.session.search_order())
+                if isinstance(resolved, Done):
+                    raise RpgleError(resolved.message.text)
+                opened = resolved
             obj, err = objects.locate(self.store, who, opened, "*FILE", self.session.search_order())
             if err:
                 raise RpgleError(err.text)
@@ -266,6 +272,10 @@ class Files:
         who = effective(self.store, self.actor, stack)
         up = name.upper()
         target = overrides.target(self.session, up)
+        resolved = gdg.resolve_target(self.store, who, target, self.session.search_order())
+        if isinstance(resolved, Done):
+            raise RpgleError(resolved.message.text)
+        target = resolved
         obj, err = objects.locate(self.store, who, target, "*FILE", self.session.search_order())
         if err:
             raise RpgleError(err.text)

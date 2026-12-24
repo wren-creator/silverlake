@@ -9,7 +9,7 @@ import fnmatch
 import re
 from dataclasses import dataclass
 
-from ..system import (admin, autls, dataareas, dbfiles, ftpadmin, jobctl, messages, msgq, objects, objlist,
+from ..system import (admin, autls, dataareas, dbfiles, ftpadmin, gdg, jobctl, messages, msgq, objects, objlist,
                       overrides, ptf, rpg, source, spool)
 from ..system.authority import EXCLUDE, SPECIAL_VALUES, USE, Auth, SpecialAuthority, UserClass, parse_auth
 from ..system.profiles import Profile, ProfileStore
@@ -110,6 +110,17 @@ CRTUSRSPC_PARAMS = [Param("USRSPC", "qname", "", required=True), Param("EXTATR",
                     Param("AUT", "libaut", "*LIBCRTAUT"), Param("TEXT", "text", "*BLANK"),
                     Param("DOMAIN", "ignored", "*USER")]
 DLTUSRSPC_PARAMS = [Param("USRSPC", "qname", "", required=True)]
+# Not a real IBM i command family (system/gdg.py): a simulated bridge previewing a separately
+# licensed product's syntax. GDGBASE and LIB are bare names, not a qualified pair, matching how a
+# real GDG base name works on z/OS (its own catalog entry, not a library/object pair).
+CRTGDG_PARAMS = [Param("GDGBASE", "name", "", required=True), Param("LIB", "name", "", required=True),
+                 Param("LIMIT", "gdglimit", "", required=True), Param("SCRATCH", "yesno", "*YES"),
+                 Param("EMPTY", "yesno", "*NO"), Param("TEXT", "text", "*BLANK"), Param("AUT", "libaut", "*LIBCRTAUT")]
+DLTGDG_PARAMS = [Param("GDGBASE", "name", "", required=True)]
+ADDGDG_PARAMS = [Param("GDGBASE", "name", "", required=True)]
+CMTGDG_PARAMS = [Param("GDGBASE", "name", "", required=True)]
+ABTGDG_PARAMS = [Param("GDGBASE", "name", "", required=True)]
+WRKGDG_PARAMS = [Param("GDGBASE", "name", "", required=True)]
 WRKSPLF_PARAMS = [Param("SELECT", "splsel", "*CURRENT", 6), Param("JOB", "jobq", "*ALL", 3),
                   Param("PERIOD", "ignored", "*AVAIL"), Param("ASPDEV", "ignored", "*"),
                   Param("OUTPUT", "output", "*"), Param("DSPFMT", "ignored", "*INLENV"), Param("ASTLVL", "ignored", "*PRV")]
@@ -304,6 +315,8 @@ COMMANDS = {
     "WRKACTJOB": WRKACTJOB_PARAMS, "DSPMSG": DSPMSG_PARAMS, "SNDMSG": SNDMSG_PARAMS, "CLRMSGQ": CLRMSGQ_PARAMS, "CRTMSGQ": CRTMSGQ_PARAMS, "CHGMSGQ": CHGMSGQ_PARAMS,
     "DLTMSGQ": DLTMSGQ_PARAMS, "CRTDTAARA": CRTDTAARA_PARAMS, "CHGDTAARA": CHGDTAARA_PARAMS, "DLTDTAARA": DLTDTAARA_PARAMS,
     "CRTUSRSPC": CRTUSRSPC_PARAMS, "DLTUSRSPC": DLTUSRSPC_PARAMS,
+    "CRTGDG": CRTGDG_PARAMS, "DLTGDG": DLTGDG_PARAMS, "ADDGDG": ADDGDG_PARAMS, "CMTGDG": CMTGDG_PARAMS,
+    "ABTGDG": ABTGDG_PARAMS, "WRKGDG": WRKGDG_PARAMS,
     "WRKSPLF": WRKSPLF_PARAMS, "WRKOUTQ": WRKOUTQ_PARAMS, "CHGSPLFA": CHGSPLFA_PARAMS, "CRTOUTQ": CRTOUTQ_PARAMS, "DLTOUTQ": DLTOUTQ_PARAMS,
     "HLDOUTQ": HLDOUTQ_PARAMS, "RLSOUTQ": RLSOUTQ_PARAMS, "DSPSPLF": DSPSPLF_PARAMS,
     "DLTSPLF": DLTSPLF_PARAMS, "HLDSPLF": HLDSPLF_PARAMS, "HLDJOB": HLDJOB_PARAMS, "DSPJOBLOG": DSPJOBLOG_PARAMS, "WRKJOB": WRKJOB_PARAMS, "DSPJOB": DSPJOB_PARAMS, "RLSJOB": RLSJOB_PARAMS,
@@ -578,6 +591,10 @@ def convert(store: ProfileStore, p: Param, values: list[str]):
         return int(values[0])
     if k == "dtaval":
         return "" if values == ["*NONE"] else values[0]
+    if k == "gdglimit":
+        if len(values) != 1 or not values[0].isdigit() or not 1 <= int(values[0]) <= 9999:
+            raise BindError(f"Value for parameter {p.key} not valid. Use 1 to 9999.")
+        return int(values[0])
     raise AssertionError(k)
 
 
@@ -592,6 +609,8 @@ def _qualified(key: str, values: list[str]) -> str:
     if len(values) != 1:
         raise BindError(f"Only one value is allowed for {key}.")
     v = values[0]
+    if gdg.parse_ref(v) is not None:           # LIB/BASE(+1), BASE(0), ... (system/gdg.py)
+        return v
     lib, _, name = v.rpartition("/")
     if (lib and lib not in ("*LIBL", "*CURLIB") and not lib.isidentifier() and not lib.replace("@", "A")
             .replace("#", "A").replace("$", "A").replace("_", "A").isalnum()):
@@ -783,6 +802,20 @@ def execute(store: ProfileStore, actor: Profile, line: str, session: Session | N
     if name == "CRTUSRSPC":
         return Outcome(dataareas.create_user_space(store, actor, session, b["USRSPC"], b["SIZE"], b["INZVAL"],
                                                     b["TEXT"], b["AUT"]).message)
+    if name == "CRTGDG":
+        return Outcome(gdg.create_base(store, actor, b["GDGBASE"], b["LIB"], b["LIMIT"], b["SCRATCH"],
+                                        b["EMPTY"], b["TEXT"], b["AUT"]).message)
+    if name == "DLTGDG":
+        return Outcome(gdg.delete_base(store, actor, b["GDGBASE"], session.search_order()).message)
+    if name == "ADDGDG":
+        return Outcome(gdg.reserve(store, actor, b["GDGBASE"], session.search_order()).message)
+    if name == "CMTGDG":
+        return Outcome(gdg.commit(store, actor, b["GDGBASE"], session.search_order()).message)
+    if name == "ABTGDG":
+        return Outcome(gdg.abort(store, actor, b["GDGBASE"], session.search_order()).message)
+    if name == "WRKGDG":
+        obj, err = gdg.listing(store, actor, b["GDGBASE"], session.search_order())
+        return Outcome(err) if err else Outcome(view=("wrkgdg", obj))
     if name == "DSPJOBLOG":
         job, err = jobctl.display_log(store, actor, b["JOB"], session.job)
         return Outcome(err) if err else Outcome(view=("dspjoblog", job))

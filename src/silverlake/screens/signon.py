@@ -25,6 +25,7 @@ from ..system.authority import ALL, CHANGE, EXCLUDE, Auth, name_auth
 from ..system.profiles import Profile, ProfileStore
 from ..cl.session import Session
 from .menu import command_entry_screen, menu_screen
+from .gdg import wrkgdg_screen
 from .model import Input, Screen, Text
 from .objects import (DSPLIBL_ROWS, DspObjAut, EditAutl, add_autl_users_screen, dsplibl_screen, dspautl_screen,
                        slscenario_screen)
@@ -125,6 +126,21 @@ class _AutlRow:
     @property
     def text(self) -> str:
         return self.autl.text
+
+
+def _gdg_rows(obj) -> list[tuple[str, str, str]]:
+    """WRKGDG's rows: committed generations newest first, then any pending (+1), then any
+    orphaned (NOSCRATCH roll-off) generations. system/gdg.py's data dict, read-only here."""
+    rows: list[tuple[str, str, str]] = []
+    gens = obj.data["generations"]
+    for offset, gen in enumerate(reversed(gens)):
+        rows.append((f"({-offset})", gen["object_name"], f"created {gen['created']}"))
+    pending = obj.data["pending"]
+    if pending is not None:
+        rows.append(("(+1)", pending["object_name"], "reserved, not yet committed"))
+    for gen in obj.data["orphaned"]:
+        rows.append(("", gen["object_name"], "orphaned (NOSCRATCH roll-off)"))
+    return rows
 
 
 def _plist(rows: list, renderer, per_page: int) -> tuple:
@@ -423,6 +439,9 @@ class SignonController:
             return _plist(spec[2], lambda rows, page: objects_in_list_screen(name, rows, page), 10)
         if kind == "dspovr":
             return ("dspovrview", spec[1], spec[2])
+        if kind == "wrkgdg":
+            obj = spec[1]
+            return _plist(_gdg_rows(obj), lambda rows, page: wrkgdg_screen(obj, rows, page), 12)
         raise AssertionError(kind)
 
     def _draw_view(self, message: str = "") -> Screen:

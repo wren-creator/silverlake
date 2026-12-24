@@ -3,9 +3,15 @@ values: `CRTUSRPRF USRPRF(BOB) PASSWORD('Mixed Case') SPCAUT(*JOBCTL *SAVSYS)`.
 
 Unquoted values are upper-cased, the way a real command line does it. Quoted
 values keep their case. Nested parentheses are not supported yet (qualified
-names like LIB/OBJ are plain tokens)."""
+names like LIB/OBJ are plain tokens), with one deliberate exception: a
+relative-generation reference, e.g. GDGLIB/CUSTBASE(+1) (system/gdg.py). That
+shape is not real IBM i syntax either; it is recognized narrowly, by pattern,
+so any other value followed by "(" still raises the way it always has."""
 
+import re
 from dataclasses import dataclass, field
+
+_GDGSUFFIX = re.compile(r"\([+-]?\d+\)")
 
 
 class ParseError(ValueError):
@@ -84,5 +90,8 @@ def _values(text: str, i: int) -> tuple[list[str], int]:
             raise ParseError("Nested parentheses are not supported.")
         else:
             word, i = _word(text, i)
+            m = text[i:i + 1] == "(" and _GDGSUFFIX.match(text, i)
+            if m:
+                word, i = word + m.group(0), m.end()
             values.append(word)
     raise ParseError("Right parenthesis not found.")
