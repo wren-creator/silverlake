@@ -58,7 +58,7 @@ PASE is simulated: `CALL PGM(QP2TERM)` (or ssh on 2222 with `./setup.sh --ssh`) 
 
 Teaching it? [instructor/](instructor/) has the agenda, answer key, rubric, setup runbook and session slides. There's also [Silverlake 101](silverlake-101.epub), a free five session EPUB covering the Group A, B and C lessons end to end (`book/`, `python3 book/build.py` to rebuild it from the chapters).
 
-Connect with any 5250 client, for example `tn5250 127.0.0.1:5250`. `start.sh` refuses a port that is already in use and tells you the next one to try, unless you pass `--auto-port` (`SILVERLAKE_AUTO_PORT=1` does the same), which moves itself, and any `--services` port that's taken, to the next free one instead of stopping. It only says "up" once the server reports it is listening, so a crash during startup shows up as a failure with the log tail instead of a false "up". It always binds to 127.0.0.1. `SILVERLAKE_PORT` does the same as `--port`.
+Connect with any 5250 client, for example `tn5250 127.0.0.1:5250`. `start.sh` refuses a port that is already in use and tells you the next one to try, unless you pass `--auto-port` (`SILVERLAKE_AUTO_PORT=1` does the same), which moves itself, and any `--services` port that's taken, to the next free one instead of stopping. `SILVERLAKE_AUTO_PORT=1` is read by the module itself (`silverlake.config`), not just by `start.sh`, so it also covers a deployment that runs `python -m silverlake` directly, such as the systemd unit in [deploy/](deploy/). It only says "up" once the server reports it is listening, so a crash during startup shows up as a failure with the log tail instead of a false "up". It always binds to 127.0.0.1. `SILVERLAKE_PORT` does the same as `--port`.
 
 ## Feedback
 

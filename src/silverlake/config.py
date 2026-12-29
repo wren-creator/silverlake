@@ -2,6 +2,7 @@
 
 import ipaddress
 import os
+import socket
 
 LOOPBACK = "127.0.0.1"
 DEFAULT_PORT = 5250
@@ -55,3 +56,31 @@ def listen_address() -> tuple[str, int]:
     if not 1 <= port <= 65535:
         raise ConfigError(f"bad port: {port}")
     return host, port
+
+
+def auto_port_wanted(env: dict[str, str] | None = None) -> bool:
+    """SILVERLAKE_AUTO_PORT=1: a taken port moves to the next free one instead of failing to start.
+    The same opt in start.sh's own --auto-port offers, but read here too, so it also covers a
+    deployment (a systemd unit, say) that runs the module directly and never goes through start.sh."""
+    return (env if env is not None else os.environ).get("SILVERLAKE_AUTO_PORT", "").strip().lower() not in ("", "0", "off", "no")
+
+
+def port_free(host: str, port: int) -> bool:
+    """True if nothing answers a plain TCP connect on host:port right now. Mirrors the exact check
+    start.sh's own port_in_use already makes (a real connect, not just a bind probe), so both agree
+    on what "taken" means."""
+    try:
+        socket.create_connection((host, port), timeout=0.5).close()
+    except OSError:
+        return True
+    return False
+
+
+def next_free_port(host: str, port: int, reserved: frozenset[int] = frozenset()) -> int:
+    """The first port at or above `port` that is free on `host` and not already in `reserved` (ports
+    picked earlier in this same startup), the same walk start.sh's own --auto-port does."""
+    while port in reserved or not port_free(host, port):
+        port += 1
+        if port > 65535:
+            raise ConfigError(f"no free port found at or above {port}")
+    return port

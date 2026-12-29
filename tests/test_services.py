@@ -28,6 +28,59 @@ def test_ports_default_to_the_real_ones_and_can_move():
         services.ports({"SILVERLAKE_HTTPADMIN_PORT": "70000"})
 
 
+# -- auto-port: move a service off a taken port instead of failing to bind it ---------------------------
+
+def test_resolve_ports_leaves_things_alone_when_auto_port_is_off():
+    chosen = {"httpadmin": 2001, "ftp": 2121}
+    assert services.resolve_ports("127.0.0.1", chosen, auto_port=False) == chosen
+
+
+def test_resolve_ports_walks_a_taken_port_and_keeps_two_services_apart():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        s.listen()
+        taken = s.getsockname()[1]
+        out = services.resolve_ports("127.0.0.1", {"a": taken, "b": taken}, auto_port=True)
+    assert out["a"] != taken and out["b"] != taken
+    assert out["a"] != out["b"]            # walked past each other too, not just past `taken`
+
+
+def test_resolve_ports_avoids_a_reserved_port_too():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    out = services.resolve_ports("127.0.0.1", {"a": port}, auto_port=True, reserved=frozenset({port}))
+    assert out["a"] != port
+
+
+def test_start_fails_on_a_taken_port_without_auto_port():
+    store = profiles.load()
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        s.listen()
+        env = all_ports(httpadmin=s.getsockname()[1])
+
+        async def go():
+            await services.start("127.0.0.1", lambda: store, env)
+        with pytest.raises(OSError):
+            asyncio.run(go())
+
+
+def test_start_moves_off_a_taken_port_with_auto_port():
+    store = profiles.load()
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        s.listen()
+        env = all_ports(httpadmin=s.getsockname()[1])
+        env["SILVERLAKE_AUTO_PORT"] = "1"
+
+        async def go():
+            servers = await services.start("127.0.0.1", lambda: store, env)
+            for srv in servers:
+                srv.close()
+        asyncio.run(go())      # does not raise: moved to a free port instead
+
+
 def test_services_refuse_to_bind_beyond_loopback():
     with pytest.raises(ConfigError):
         asyncio.run(services.start("0.0.0.0", lambda: None, {}))

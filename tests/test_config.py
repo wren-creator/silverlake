@@ -1,6 +1,8 @@
+import socket
+
 import pytest
 
-from silverlake.config import ConfigError, check_loopback, listen_address
+from silverlake.config import ConfigError, auto_port_wanted, check_loopback, listen_address, next_free_port, port_free
 
 
 def test_loopback_accepted():
@@ -82,3 +84,55 @@ def test_cert_names_include_lan_ips():
     from silverlake.net.certs import san
     assert san({}) == "DNS:localhost,IP:127.0.0.1"
     assert san({"SILVERLAKE_CERT_IPS": "192.168.68.125, 10.0.0.2"}) == "DNS:localhost,IP:127.0.0.1,IP:192.168.68.125,IP:10.0.0.2"
+
+
+# -- auto-port: move off a taken port instead of failing, read from the environment so it also
+# covers a deployment (a systemd unit, say) that runs the module directly and never goes through
+# start.sh's own --auto-port ---------------------------------------------------------------------
+
+@pytest.mark.parametrize("value,expected", [("1", True), ("yes", True), ("", False), ("0", False), ("off", False)])
+def test_auto_port_flag_values(value, expected):
+    assert auto_port_wanted({"SILVERLAKE_AUTO_PORT": value}) is expected
+
+
+def test_auto_port_defaults_off():
+    assert not auto_port_wanted({})
+
+
+def test_port_free_sees_a_real_listener_as_taken():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        s.listen()
+        port = s.getsockname()[1]
+        assert not port_free("127.0.0.1", port)
+    assert port_free("127.0.0.1", port)          # closed now
+
+
+def test_next_free_port_walks_past_a_real_listener():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        s.listen()
+        taken = s.getsockname()[1]
+        free = next_free_port("127.0.0.1", taken)
+    assert free != taken
+    assert port_free("127.0.0.1", free)
+
+
+def test_next_free_port_also_skips_reserved_ports_nothing_is_listening_on():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    assert port_free("127.0.0.1", port)          # free on its own
+    assert next_free_port("127.0.0.1", port, reserved=frozenset({port})) != port
+
+
+def test_next_free_port_leaves_an_already_free_port_alone():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    assert next_free_port("127.0.0.1", port) == port
+
+
+def test_next_free_port_gives_up_past_65535():
+    with pytest.raises(ConfigError):
+        next_free_port("127.0.0.1", 65535, reserved=frozenset({65535}))

@@ -14,7 +14,7 @@ import logging
 import os
 from collections.abc import Callable
 
-from ..config import check_bind
+from ..config import auto_port_wanted, check_bind, next_free_port
 from ..system.profiles import ProfileStore
 from . import certs, ftpd, hostsvr, httpd, httpadmin, javaapp, sshd
 from . import server as telnet
@@ -48,12 +48,34 @@ def ports(env: dict[str, str] | None = None) -> dict[str, int]:
     return out
 
 
+def resolve_ports(host: str, chosen: dict[str, int], auto_port: bool, reserved: frozenset[int] = frozenset()) -> dict[str, int]:
+    """Walk each port in `chosen` forward to the next one free on `host`, when `auto_port` is set, so a
+    service already taken by something else on this box (another lab's own container, say) moves instead
+    of failing to start. `reserved` seeds ports already spoken for outside this dict (the main 5250
+    listener's own port), so nothing picked here can land on top of it. Walked in `chosen`'s own order,
+    the same order start.sh's own --auto-port does, so two services here never collide with each other
+    either. Left alone when `auto_port` is off, so a taken port still fails loudly at the real bind, as
+    before."""
+    if not auto_port:
+        return chosen
+    picked = set(reserved)
+    out = {}
+    for name, port in chosen.items():
+        new = next_free_port(host, port, picked)
+        if new != port:
+            log.warning("port %d (%s) is already in use, using %d instead", port, name, new)
+        picked.add(new)
+        out[name] = new
+    return out
+
+
 async def start(host: str, store_of: Callable[[], ProfileStore], env: dict[str, str] | None = None,
-                make_controller: Callable | None = None, make_printer_session: Callable | None = None) -> list[asyncio.Server]:
+                make_controller: Callable | None = None, make_printer_session: Callable | None = None,
+                reserved: frozenset[int] = frozenset()) -> list[asyncio.Server]:
     """Start every service on `host`, which must be loopback, or a private LAN address with SILVERLAKE_ALLOW_LAN. Returns the servers so the caller can keep them
     open; a service that cannot bind stops the rest and raises, so a half started range is never left up."""
     check_bind(host)
-    chosen = ports(env)
+    chosen = resolve_ports(host, ports(env), auto_port_wanted(env), reserved)
     tls = certs.server_context()
     if tls is None:
         log.info("no TLS certificate in %s: the TLS ports are not started (run ./setup.sh)", certs.cert_dir())

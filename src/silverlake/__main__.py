@@ -6,7 +6,7 @@ import os
 import sys
 
 from . import __version__
-from .config import ConfigError, listen_address
+from .config import ConfigError, auto_port_wanted, listen_address, next_free_port
 from .net import services
 from .net.server import serve
 from .screens.signon import SignonController
@@ -14,6 +14,12 @@ from .system import printersession, profiles, state
 
 
 async def run(host: str, port: int) -> None:
+    log = logging.getLogger("silverlake")
+    if auto_port_wanted():
+        new = next_free_port(host, port)
+        if new != port:
+            log.warning("port %d is already in use, using %d instead", port, new)
+        port = new
     store, db = state.open_store(os.environ.get("SILVERLAKE_PROFILES"),
                                  os.environ.get("SILVERLAKE_STATE_DIR", "state"))
     printer_session = lambda devname, environ: printersession.attach(store, devname, environ)
@@ -21,9 +27,9 @@ async def run(host: str, port: int) -> None:
                          make_printer_session=printer_session)
     # Before the line start.sh waits for, so a service that cannot bind fails the start instead of following it.
     extra = (await services.start(host, lambda: store, make_controller=lambda display: SignonController(display, store),
-                                  make_printer_session=printer_session)
+                                  make_printer_session=printer_session, reserved=frozenset({port}))
              if services.wanted() else [])
-    logging.getLogger("silverlake").info("silverlake %s listening on %s:%d", __version__, host, port)
+    log.info("silverlake %s listening on %s:%d", __version__, host, port)
     try:
         async with server:
             await server.serve_forever()
