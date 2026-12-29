@@ -27,6 +27,14 @@
 # lab-server it collides with the defcon30 container's own published
 # port range (2121-2141). Drop this override if that's not true on
 # your box.
+#
+# SILVERLAKE_MYAPP_PORT moves MYAPP off its default 9080 -- on the
+# lab-server it collides with the gibson-mainframe container's own
+# published 9080. Drop this override if that's not true on your box.
+# This collision was invisible for a while: the MYAPP listener was
+# added to the code after this unit had last been restarted, so the
+# bind conflict only surfaced the next time silverlake.service itself
+# restarted, not when gibson-mainframe did.
 
 [Unit]
 Description=Silverlake
@@ -41,6 +49,7 @@ Environment=SILVERLAKE_PORT=5250
 Environment=SILVERLAKE_ALLOW_LAN=1
 Environment=SILVERLAKE_SERVICES=1
 Environment=SILVERLAKE_FTP_PORT=2150
+Environment=SILVERLAKE_MYAPP_PORT=9081
 ExecStart=/home/lab-admin/git/silverlake/.venv/bin/python -m silverlake
 Restart=on-failure
 RestartSec=5
