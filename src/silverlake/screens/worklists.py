@@ -59,9 +59,13 @@ def _tail(rows: list, wl: WorkList, prompt: str, keys1: list[tuple[int, str]], k
     rows += [Text(21, c, t, ds.ATTR_BLUE) for c, t in keys1]
     rows += [Text(22, c, t, ds.ATTR_BLUE) for c, t in keys2]
     if message:
-        rows.append(Text(23, 1, message[:77], ds.ATTR_WHITE))
         if len(message) > 77:
+            # The "+" field's own attribute cell sits at column 77, one before its
+            # column 78: truncate to 76 so that cell isn't the message's own last character.
+            rows.append(Text(23, 1, message[:76], ds.ATTR_WHITE))
             rows.append(Text(23, 78, "+", ds.ATTR_WHITE))
+        else:
+            rows.append(Text(23, 1, message, ds.ATTR_WHITE))
     first = "optnew" if wl.kind == "autls" else ("opt0" if wl.shown() else "command")
     return Screen(rows, cursor=first)
 

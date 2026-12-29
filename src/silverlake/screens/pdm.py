@@ -67,10 +67,15 @@ def _today() -> str:
 
 
 def _msg(rows: list, message: str) -> None:
-    if message:
-        rows.append(Text(23, 1, message[:77], ds.ATTR_WHITE))
-        if len(message) > 77:
-            rows.append(Text(23, 78, "+", ds.ATTR_WHITE))
+    if not message:
+        return
+    if len(message) > 77:
+        # The "+" field's own attribute cell sits at column 77, one before its
+        # column 78: truncate to 76 so that cell isn't the message's own last character.
+        rows.append(Text(23, 1, message[:76], ds.ATTR_WHITE))
+        rows.append(Text(23, 78, "+", ds.ATTR_WHITE))
+    else:
+        rows.append(Text(23, 1, message, ds.ATTR_WHITE))
 
 
 def _prompt_step(ctx: Context, line: str, **preset: str) -> Step:

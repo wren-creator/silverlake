@@ -17,7 +17,9 @@ def _message(rows: list, message: str, row: int = 23) -> None:
     """A message takes the bottom row. A long one is cut with a plus sign at column 78,
     which is how a real message line shows there is more."""
     if len(message) > 77:
-        rows.append(Text(row, 1, message[:77], ds.ATTR_WHITE))
+        # The "+" field's own attribute cell sits at column 77, one before its
+        # column 78: truncate to 76 so that cell isn't the message's own last character.
+        rows.append(Text(row, 1, message[:76], ds.ATTR_WHITE))
         rows.append(Text(row, 78, "+", ds.ATTR_WHITE))
     else:
         rows.append(Text(row, 1, message, ds.ATTR_WHITE))
