@@ -66,14 +66,19 @@ def auto_port_wanted(env: dict[str, str] | None = None) -> bool:
 
 
 def port_free(host: str, port: int) -> bool:
-    """True if nothing answers a plain TCP connect on host:port right now. Mirrors the exact check
-    start.sh's own port_in_use already makes (a real connect, not just a bind probe), so both agree
-    on what "taken" means."""
-    try:
-        socket.create_connection((host, port), timeout=0.5).close()
-    except OSError:
+    """True if a fresh socket can bind host:port right now -- the same thing the real server is
+    about to try a moment later, so this agrees with it by construction. A plain connect probe
+    (what start.sh's own port_in_use does) looks tempting, but it can be fooled on a LAN address a
+    Docker container has published: a connect to that port from the same box it runs on can come
+    back refused (hairpin NAT) even though the port is genuinely bound, which once reported a taken
+    port as free here. A bind doesn't go through routing or NAT at all, so it isn't."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind((host, port))
+        except OSError:
+            return False
         return True
-    return False
 
 
 def next_free_port(host: str, port: int, reserved: frozenset[int] = frozenset()) -> int:

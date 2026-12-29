@@ -1,4 +1,5 @@
 import socket
+import sys
 
 import pytest
 
@@ -106,6 +107,20 @@ def test_port_free_sees_a_real_listener_as_taken():
         port = s.getsockname()[1]
         assert not port_free("127.0.0.1", port)
     assert port_free("127.0.0.1", port)          # closed now
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="macOS's SO_REUSEADDR lets a specific-address "
+                     "bind coexist with an existing wildcard one; Linux (the lab-server this matters "
+                     "for) does not, confirmed live against a real Docker-published port there")
+def test_port_free_sees_a_wildcard_listener_as_taken_on_a_specific_address_too():
+    """A connect probe can miss this (a Docker container's own published LAN port once looked free
+    here, connect refused by hairpin NAT, even though it was genuinely bound): a listener on 0.0.0.0
+    claims every local address for that port, 127.0.0.1 included, and a real bind would collide."""
+    with socket.socket() as s:
+        s.bind(("0.0.0.0", 0))
+        s.listen()
+        port = s.getsockname()[1]
+        assert not port_free("127.0.0.1", port)
 
 
 def test_next_free_port_walks_past_a_real_listener():
